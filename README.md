@@ -1,9 +1,9 @@
 <div align="center">
-  <img src="assets/logo.svg" width="132" alt="K70U SmartGov" />
+  <img src="assets/logo.svg" width="132" alt="HyperServo" />
 
-  <h1>K70U SmartGov</h1>
+  <h1>HyperServo</h1>
 
-  <p><b>Smart Governor for Redmi K70 Ultra</b><br />
+  <p><b>HyperServo for Redmi K70 Ultra</b><br />
 可高度自适应的 Redmi K70 至尊版 · 智能场景调度模块</p>
 
   <p>
@@ -20,7 +20,7 @@
     <a href="https://github.com/leaves-body/K70U-SmartGov/issues"><img alt="issues" src="https://img.shields.io/github/issues/leaves-body/K70U-SmartGov?label=issues&color=2f3640&labelColor=555" /></a>
     <img alt="android" src="https://img.shields.io/badge/Android-14%2B-3ddc84?labelColor=555" />
     <img alt="root" src="https://img.shields.io/badge/Magisk%20KernelSU%20APatch-8b5cf6?labelColor=555" />
-    <img alt="version" src="https://img.shields.io/badge/version-v2.3.1-3277f6?labelColor=555" />
+    <img alt="version" src="https://img.shields.io/badge/version-v2.3.4-3277f6?labelColor=555" />
   </p>
 </div>
 
@@ -28,7 +28,7 @@
 
 ## 简介
 
-**K70U SmartGov** 是面向 **Redmi K70 至尊版 / K70 Ultra / Xiaomi 14T Pro**（代号 `rothko`，MT6989 天玑 9300+，HyperOS）的智能场景调度模块。
+**HyperServo** 是面向 **Redmi K70 至尊版 / K70 Ultra / Xiaomi 14T Pro**（代号 `rothko`，MT6989 天玑 9300+，HyperOS）的智能场景调度模块。
 Magisk / KernelSU / APatch 通用，全参数可一键还原。
 
 刷入即用、无需任何设置——模块会**自动识别你在干什么**（日常 / 游戏 / 息屏 / 夜间 / 低电量 / 过热 / 充电），实时在「均衡 / 省电 / 性能」三档间切换，**日常省电、游戏满血、过热自动降温**，全参数可还原，开机失败自动回滚，临时 Root 也安心。
@@ -45,7 +45,7 @@ Magisk / KernelSU / APatch 通用，全参数可一键还原。
 | **省电流畅兼得** | 日常轻负载压功耗、前台秒升频不卡顿，游戏满血输出，续航与流畅同时兼顾 |
 | **深度温控** | CPU / 电池分口径测温避免误降频，过热自动降档；充电温控（46°C 协同阈值）保护电池 |
 | **GPU 智能限频** | 省电档自动限频 45%、均衡档 85%、性能档满血，支持 MTK GED 后端 |
-| **WebUI 轻量入口 + Manager** | 模块 WebUI 提供状态与应急入口；完整遥测、设置与诊断由 SmartGov Manager 管理器 App 提供 |
+| **WebUI 轻量入口 + Manager** | 模块 WebUI 提供状态与应急入口；完整遥测、设置与诊断由 HyperServo Manager 管理器 App 提供 |
 | **安全可逆** | 全参数备份还原，开机失败 5 次自动回滚并保存现场快照，机型守卫防误刷，不动分区 |
 
 ## 它做什么
@@ -68,10 +68,10 @@ Magisk / KernelSU / APatch 通用，全参数可一键还原。
 3. **与原厂温控协作**：坚持「只收紧、不放宽」——原厂温控压频时自动让位不覆盖；解除限制时只解本模块加的限制，永远不放宽原厂上限。
 4. **全程可逆**：每个节点写入前备份（PPM 兼容三种节点格式），我方写入值单独记账；`restore` 只撤自己的改动，不碰原厂设置。
 
-## WebUI 轻量入口 & SmartGov Manager
+## WebUI 轻量入口 & HyperServo Manager
 
 - **模块 WebUI（轻量入口）**：在模块管理器点「打开 WebUI」查看实时状态与应急操作
-- **SmartGov Manager 管理器 App（完整控制）**：实时遥测仪表盘（CPU 各簇频率 / 温度 / 功率 / GPU 趋势图）、可视化设置（锁定档位、夜间时段、低电量阈值、分应用策略、充电档位、稳帧参数、日志开关）、场景日志与一键导出诊断、开发者模式联动开关与场景预设
+- **HyperServo Manager 管理器 App（完整控制）**：实时遥测仪表盘（CPU 各簇频率 / 温度 / 功率 / GPU 趋势图）、可视化设置（锁定档位、夜间时段、低电量阈值、分应用策略、充电档位、稳帧参数、日志开关）、场景日志与一键导出诊断、开发者模式联动开关与场景预设
 - 管理器兼作 LSPosed 模块（FgHook 实时前台通道，毫秒级前台识别），未启用时自动回退系统兼容模式
 
 ## 安全机制
@@ -85,8 +85,8 @@ Magisk / KernelSU / APatch 通用，全参数可一键还原。
 
 ## 下载
 
-- **调度模块**：[K70U-SmartGov-module.zip](https://github.com/leaves-body/K70U-SmartGov/releases/latest/download/K70U-SmartGov-module.zip) —— 直链下载，永远指向最新版
-- **管理器 App**：[SmartGov-Manager-app.apk](https://github.com/leaves-body/K70U-SmartGov/releases/latest/download/SmartGov-Manager-app.apk) —— 直链下载，Android 8.0+
+- **调度模块**：[HyperServo-module.zip](https://github.com/leaves-body/K70U-SmartGov/releases/latest/download/HyperServo-module.zip) —— 直链下载，永远指向最新版
+- **管理器 App**：[HyperServo-Manager-app.apk](https://github.com/leaves-body/K70U-SmartGov/releases/latest/download/HyperServo-Manager-app.apk) —— 直链下载，Android 8.0+
 ---
 
 ## 刷入方法
@@ -94,7 +94,7 @@ Magisk / KernelSU / APatch 通用，全参数可一键还原。
 1. 下载最新模块 ZIP（见上方「下载」直链，或 [Releases 页](https://github.com/leaves-body/K70U-SmartGov/releases)）
 2. 打开 Magisk / KernelSU / APatch → 模块 → 从本地安装，选择 ZIP
 3. 重启完成，**无需任何设置**，模块自动开始工作
-4. 在模块管理器点「打开 WebUI」查看状态与应急操作；完整设置请使用 SmartGov Manager 管理器 App
+4. 在模块管理器点「打开 WebUI」查看状态与应急操作；完整设置请使用 HyperServo Manager 管理器 App
 
 > 覆盖升级直接刷入新版本 ZIP 即可，已有配置自动保留并增量迁移。
 > 停用/卸载会自动还原全部改动，不留残留。
@@ -103,7 +103,20 @@ Magisk / KernelSU / APatch 通用，全参数可一键还原。
 
 ## 更新日志
 
-### v2.3.1（当前版本）—— 小蝶桌宠 · 恢复与卸载加固 · 配套 Manager v1.3.1
+### v2.3.4（当前版本）—— 守护竞态修复 · 节点读取加固 · 更名 HyperServo · 配套 Manager v1.3.4
+- **守护与节点**：修复守护重启竞态（清理死进程残留 `scened.lock`、旧守护卡死复核强杀、等待窗口加长）；节点读取加固（`read` 失败 `head -n 1` 兜底，只写节点空读判定 `writeonly` 如实返回）。
+- **品牌**：产品更名为 **HyperServo**（原 K70U SmartGov），包名 `com.k70u.smartgov` 与模块 id `k70u_smartgov` 保持不变，覆盖升级无缝。
+- **配套 Manager v1.3.4**：移动端触控优化（tap-highlight / touch-action）+ reload 命令串行队列（防并发 reload 竞态）。
+
+### v2.3.3 —— 系统省电防焊死守卫补齐 · FgHook dual-hook · 配套 Manager v1.3.3
+- **省电守卫**：补齐防 60 焊死四环节——`sys_powersave_on` 三探针（低电量 + HyperOS 省电 + 超级省电）、ctl 写入让位（apply_refresh / perf_fence）、防脏备份 `is_refresh_setting_key`、`saver_guard_tick` 退出沿自动恢复（失败重试）。
+- **配套 Manager v1.3.3**：FgHook dual-hook（setState + setResumedActivity 双挂，防 HyperOS / Android API 变动失效）；备份导出回退与版本兜底修复。
+
+### v2.3.2 —— 省电防焊死守卫回归 · powersave 快照完善 · 配套 Manager v1.3.2
+- 补回系统省电防 60 焊死守卫（省电感知 / 防脏备份 / 还原暂缓 / 退出沿恢复 / `perf_fence` 让位）；powersave 档完整快照与恢复四项刷新率 + 解 SF 锁；温控 45°C 即时回差；分应用锁步长优化。
+- **配套 Manager v1.3.2**：PNG 多密度图标、启动屏、相册选择器；FgHook 亮屏心跳改用 `PowerManager.isInteractive`（写锁 + 30s 节流）；Android 8/9 备份导出回退应用专属目录。
+
+### v2.3.1 —— 小蝶桌宠 · 恢复与卸载加固 · 配套 Manager v1.3.1
 - **恢复与卸载**：恢复失败输出精准摘要（如实标注未还原节点，不误报「全部还原成功」）；节点只写不盲写（路径校验 + 写后回读）；`uninstall` 跳过内核节点、只清模块自身键，绝不碰系统设置。
 - **配套 Manager v1.3.1**：像素风小蝶桌宠上线（待机 / 挥手 / 跳跃 / 坐 / 趴 / 睡 / 比心 / 工作 8 动作，hero / dock / float 三模式，可拖拽、夜间模式）；桥接安全加固补全（启动环境探针白名单修正、FgHook 亮屏 60s 心跳保活、`openRootManager` 白名单拉起 Root 管理器、外链 http/https 校验、全部 JS 桥接 `isTrustedPage` 校验、Android 8/9 备份导出回退应用专属目录）。
 
@@ -225,7 +238,7 @@ sh /data/adb/modules/k70u_smartgov/bin/ctl.sh disable    # 停用并还原
 
 ## 常见问题
 
-- **刷入后需要设置吗？** 不需要。默认 `auto` 档全自动运行，想调参再用 SmartGov Manager。
+- **刷入后需要设置吗？** 不需要。默认 `auto` 档全自动运行，想调参再用 HyperServo Manager。
 - **会更耗电吗？** 日常以均衡 / 省电档压功耗，前台游戏才放开满血，正常使用续航只增不减。
 - **游戏过热会怎样？** 进入 `game_sustain` 温和稳帧档（参数可配），平滑降帧不骤降；配合充电温控保护电池。
 - **出问题怎么办？** guard 开机守卫自动停用回滚（现场快照留在 `log/guard-snapshot.log`），也可 `ctl.sh restore` 一键还原，卸载不留残留。

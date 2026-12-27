@@ -333,9 +333,9 @@ gpu_release() {
   # --- v2 fix_target_opp_index ---
   if [ -f "$GPUV2_DIR/fix_target_opp_index" ]; then
     _do=0
-    if [ "$_force_manual" = "1" ] || [ -z "$_gmine" ]; then
+    if [ "$_force_manual" = "1" ]; then
       _do=1
-    elif gpu_v2_is_mine "$_gmine"; then
+    elif [ -n "$_gmine" ] && gpu_v2_is_mine "$_gmine"; then
       _do=1
     else
       _cur=$(gpu_v2_cur_mhz 2>/dev/null) || _cur=''
@@ -362,7 +362,7 @@ gpu_release() {
     IFS= read -r _cur < "$_f" 2>/dev/null || _cur=''
     _cur=${_cur%%$'\r'*}
     _curm=$(gpu_norm_mhz "$_cur" 2>/dev/null) || _curm=''
-    if [ "$_force_manual" = "1" ] || [ -z "$_gmine" ] || [ "$_curm" = "$_gmine" ]; then
+    if [ "$_force_manual" = "1" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; }; then
       _do=1
     elif [ -n "$_curm" ] && [ -n "$top" ] && [ "$_curm" -lt "$top" ] 2>/dev/null; then
       warn_always "GPU 恢复让位: $_f 当前 ${_curm}MHz 非我方记录(${_gmine:-无})，保留原厂限制"
@@ -389,7 +389,7 @@ gpu_release() {
     IFS= read -r _cur < "$GED_UPBOUND" 2>/dev/null || _cur=''
     _cur=${_cur%%$'\r'*}
     _curm=$(gpu_norm_mhz "$_cur" 2>/dev/null) || _curm=''
-    if [ "$_force_manual" = "1" ] || [ -z "$_gmine" ] || [ "$_curm" = "$_gmine" ]; then
+    if [ "$_force_manual" = "1" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; }; then
       _do=1
     elif [ -n "$_curm" ] && [ -n "$top" ] && [ "$_curm" -lt "$top" ] 2>/dev/null; then
       warn_always "GPU 恢复让位: GED 上限 ${_curm}MHz 非我方记录(${_gmine:-无})，保留原厂限制"
@@ -415,7 +415,7 @@ gpu_release() {
     IFS= read -r _cur < "$d/max_freq" 2>/dev/null || _cur=''
     _cur=${_cur%%$'\r'*}
     _curm=$(gpu_norm_mhz "$_cur" 2>/dev/null) || _curm=''
-    if [ "$_force_manual" = "1" ] || [ -z "$_gmine" ] || [ "$_curm" = "$_gmine" ]; then
+    if [ "$_force_manual" = "1" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; }; then
       _do=1
     elif [ -n "$_curm" ] && [ -n "$top" ] && [ "$_curm" -lt "$top" ] 2>/dev/null; then
       warn_always "GPU 恢复让位: devfreq 上限 ${_curm}MHz 非我方记录(${_gmine:-无})，保留原厂限制"

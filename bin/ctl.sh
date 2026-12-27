@@ -84,13 +84,21 @@ daemon_start() {
   is_on "$(cfg_get SCENE_ENABLE 1)" || return 0
   if daemon_running >/dev/null 2>&1; then return 0; fi
   [ -f "$SCENED" ] || return 1
+  # v2.3.4：启动前清理确认已死进程的残留锁目录，避免 scened.lock/pid 卡死新守护抢锁
+  if [ -d "$RUNDIR/scened.lock" ]; then
+    _lp=$(head -n 1 "$RUNDIR/scened.lock/pid" 2>/dev/null | tr -cd '0-9')
+    if [ -z "$_lp" ] || ! kill -0 "$_lp" 2>/dev/null; then
+      rm -f "$RUNDIR/scened.lock/pid" 2>/dev/null
+      rmdir "$RUNDIR/scened.lock" 2>/dev/null
+    fi
+  fi
   if command -v nohup >/dev/null 2>&1; then
     nohup sh "$SCENED" </dev/null >/dev/null 2>&1 &
   else
     sh "$SCENED" </dev/null >/dev/null 2>&1 &
   fi
   _ds_i=0
-  while [ "$_ds_i" -lt 40 ]; do
+  while [ "$_ds_i" -lt 80 ]; do
     if daemon_running >/dev/null 2>&1; then
       log info "守护进程已拉起"
       return 0
@@ -114,7 +122,7 @@ daemon_stop() {
           if tr '\0' ' ' < "/proc/$_old/cmdline" 2>/dev/null | grep -Eq '(^|/)(sh|mksh|bash|ash) .*scened\.sh( |$)'; then
             kill "$_old" 2>/dev/null
             _dw_i=0
-            while [ "$_dw_i" -lt 12 ]; do
+            while [ "$_dw_i" -lt 30 ]; do
               if ! kill -0 "$_old" 2>/dev/null; then
                 _fast_stopped=1
                 break
@@ -122,6 +130,20 @@ daemon_stop() {
               sleep 0.05
               _dw_i=$((_dw_i + 1))
             done
+            # v2.3.4：若旧守护正卡在 dumpsys/settings 超过 1.5s 未退出，复核 cmdline 后强杀，防止重载竞态弹 DAEMON_ERR
+            if [ "$_fast_stopped" != "1" ] && [ -r "/proc/$_old/cmdline" ] && \
+               tr '\0' ' ' < "/proc/$_old/cmdline" 2>/dev/null | grep -Eq '(^|/)(sh|mksh|bash|ash) .*scened\.sh( |$)'; then
+              kill -9 "$_old" 2>/dev/null
+              _dw_i=0
+              while [ "$_dw_i" -lt 10 ]; do
+                if ! kill -0 "$_old" 2>/dev/null; then
+                  _fast_stopped=1
+                  break
+                fi
+                sleep 0.05
+                _dw_i=$((_dw_i + 1))
+              done
+            fi
           fi
         fi
         ;;
@@ -149,7 +171,27 @@ daemon_stop() {
       done
     fi
   fi
-  rm -f "$PIDF" 2>/dev/null
+  # v2.3.4：若走了全量扫描分支，再给 0.6s 等旧进程彻底退出，仍存活则强杀
+  if [ "$_fast_stopped" != "1" ]; then
+    _sw_i=0
+    while [ "$_sw_i" -lt 12 ]; do
+      _alive_any=0
+      for _p in /proc/[0-9]*; do
+        _pid=${_p##*/}
+        [ "$_pid" = "$$" ] && continue
+        [ "$_pid" = "$PPID" ] && continue
+        [ -r "$_p/cmdline" ] || continue
+        if tr '\0' ' ' < "$_p/cmdline" 2>/dev/null | grep -Eq '(^|/)(sh|mksh|bash|ash) .*scened\.sh( |$)'; then
+          _alive_any=1
+          [ "$_sw_i" -eq 8 ] && kill -9 "$_pid" 2>/dev/null
+        fi
+      done
+      [ "$_alive_any" -eq 0 ] && break
+      sleep 0.05
+      _sw_i=$((_sw_i + 1))
+    done
+  fi
+  rm -f "$PIDF" "$RUNDIR/scened.lock/pid" 2>/dev/null
   rmdir "$RUNDIR/scened.lock" 2>/dev/null
   log info "守护进程已停止"
 }
@@ -157,6 +199,13 @@ daemon_stop() {
 REFRESH_STAMP=$RUNDIR/refresh.stamp
 apply_refresh() {
   p=$1
+  # 系统省电防 60Hz 焊死（环节2，勿删）：省电期间不写任何刷新率键、不更新 stamp，若持有 SF 锁先释放
+  if sys_powersave_on; then
+    if [ -f "$RUNDIR/sf.locked" ]; then
+      service call SurfaceFlinger 1035 i32 -1 >/dev/null 2>&1 && rm -f "$RUNDIR/sf.locked" 2>/dev/null
+    fi
+    return 0
+  fi
   if ! is_on "$(cfg_get REFRESH_ENABLE 0)"; then
     if [ -f "$REFRESH_STAMP" ]; then
       _rf_fail=0
@@ -188,14 +237,24 @@ apply_refresh() {
   [ "$hz" -gt 144 ] && hz=144
 
   _rf_fail=0
-  for k in user_refresh_rate miui_refresh_rate; do
-    if [ "$p" = "powersave" ]; then
-      # setg 内部包含探测/备份/写入/回读校验，失败不会继续写 stamp
+  if [ "$p" = "powersave" ]; then
+    # 进入省电降刷前先快照 system 侧高刷键值，防止 HyperOS 联动压低 peak/min 后无法还原
+    settings_bak_record system peak_refresh_rate "$hz" >/dev/null 2>&1 || true
+    settings_bak_record system min_refresh_rate "__DELETE__" >/dev/null 2>&1 || true
+    for k in user_refresh_rate miui_refresh_rate; do
       setg secure "$k" "$hz" || _rf_fail=1
-    else
-      restore_setting_key secure "$k" || _rf_fail=1
+    done
+  else
+    # 退出省电档：先解 SF 硬件锁（若有），再按完整快照恢复四项刷新率键值
+    if [ -f "$RUNDIR/sf.locked" ]; then
+      service call SurfaceFlinger 1035 i32 -1 >/dev/null 2>&1 && rm -f "$RUNDIR/sf.locked" 2>/dev/null
     fi
-  done
+    restore_setting_key system min_refresh_rate || _rf_fail=1
+    restore_setting_key system peak_refresh_rate || _rf_fail=1
+    for k in user_refresh_rate miui_refresh_rate; do
+      restore_setting_key secure "$k" || _rf_fail=1
+    done
+  fi
   if [ "$_rf_fail" != "0" ]; then
     log warn "刷新率策略部分设置失败，未更新 refresh.stamp，等待下次重试"
     return 1
@@ -220,6 +279,82 @@ sf_find_mode_idx() {
     }'
 }
 
+# 读取当前实时屏幕刷新率/帧率（整数 Hz；优先零开销 sysfs，缺失时回退 dumpsys display）
+read_live_fps() {
+  # 1) 优先从 dumpsys display 读取真实激活渲染帧率（与系统左上角原生刷新率指示器同源），
+  #    避免 mSupportedModes 首项 id=1(60Hz) 或静态 sysfs 节点把 120Hz 误报成 60Hz。
+  _fv=$(dmps display 2>/dev/null | awk '
+    BEGIN { rfr=0; sf=0; aid="" }
+    /renderFrameRate[[:space:]=]+[0-9]+/ && rfr==0 {
+      if (match($0, /renderFrameRate[[:space:]=]+[0-9]+(\.[0-9]+)?/)) {
+        s = substr($0, RSTART, RLENGTH)
+        sub(/^renderFrameRate[[:space:]=]+/, "", s)
+        v = int(s + 0.5)
+        if (v >= 1 && v <= 240) rfr = v
+      }
+    }
+    /activeSfDisplayMode=/ && sf==0 {
+      if (match($0, /(vsyncRate|fps)=[0-9]+(\.[0-9]+)?/)) {
+        s = substr($0, RSTART, RLENGTH)
+        sub(/^(vsyncRate|fps)=/, "", s)
+        v = int(s + 0.5)
+        if (v >= 1 && v <= 240) sf = v
+      }
+    }
+    /(mActiveModeId|activeModeId)=[0-9]+/ && aid=="" {
+      if (match($0, /(mActiveModeId|activeModeId)=[0-9]+/)) {
+        s = substr($0, RSTART, RLENGTH)
+        sub(/^(mActiveModeId|activeModeId)=/, "", s)
+        aid = s
+      }
+    }
+    /id=[0-9]+/ && /fps=[0-9]+/ {
+      if (match($0, /id=[0-9]+/)) {
+        id = substr($0, RSTART+3, RLENGTH-3)
+        if (match($0, /fps=[0-9]+(\.[0-9]+)?/)) {
+          f = substr($0, RSTART+4, RLENGTH-4)
+          v = int(f + 0.5)
+          if (v >= 1 && v <= 240 && !(id in mfps)) mfps[id] = v
+        }
+      }
+    }
+    END {
+      if (rfr > 0) { printf "%d", rfr; exit }
+      if (sf > 0) { printf "%d", sf; exit }
+      if (aid != "" && (aid in mfps)) { printf "%d", mfps[aid]; exit }
+    }')
+  case "$_fv" in ''|*[!0-9]*) _fv=0 ;; esac
+  [ "$_fv" -ge 1 ] && [ "$_fv" -le 240 ] && { printf '%s' "$_fv"; return 0; }
+
+  # 2) 次选 SurfaceFlinger 实时刷新率
+  _fv=$(dmps SurfaceFlinger 2>/dev/null | awk '
+    /refresh-rate[[:space:]]*:/ || /RenderRate[[:space:]]*:/ {
+      if (match($0, /[0-9]+(\.[0-9]+)?[[:space:]]*Hz/)) {
+        s = substr($0, RSTART, RLENGTH)
+        sub(/[[:space:]]*Hz/, "", s)
+        v = int(s + 0.5)
+        if (v >= 1 && v <= 240) { printf "%d", v; exit }
+      }
+    }')
+  case "$_fv" in ''|*[!0-9]*) _fv=0 ;; esac
+  [ "$_fv" -ge 1 ] && [ "$_fv" -le 240 ] && { printf '%s' "$_fv"; return 0; }
+
+  # 3) 兜底 sysfs 节点
+  for _fn in /sys/class/mi_display/disp-DSI-0/dynamic_fps /sys/devices/virtual/mi_display/disp_feature/disp-DSI-0/dynamic_fps /sys/class/drm/sde-crtc-0/measured_fps /sys/class/drm/card0-DSI-1/dynamic_fps; do
+    if [ -r "$_fn" ]; then
+      _fv=$(head -n 1 "$_fn" 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)?' | head -n 1)
+      if [ -n "$_fv" ]; then
+        _fi=$(awk -v v="$_fv" 'BEGIN{printf "%d", v+0.5}' 2>/dev/null)
+        case "$_fi" in ''|*[!0-9]*) ;; *)
+          [ "$_fi" -ge 1 ] && [ "$_fi" -le 240 ] && { printf '%s' "$_fi"; return 0; }
+        ;; esac
+      fi
+    fi
+  done
+  printf '0'
+  return 1
+}
+
 # ---------- 显示策略围栏（v2.1.0：不再反击 CPU/PPM 温控） ----------
 # PowerKeeper 会在游戏场景压 CPU 上限（实测 CPU 仅 69°C 也把 X4 压到 600MHz）并暗切 60Hz，
 # 我方「只收紧不放宽」原则全盘让位，导致游戏锁 60 帧、Scene 强制 120 也被拉回。
@@ -230,13 +365,11 @@ perf_unfence() {
   prev_gf=$(head -n 1 "$GAME_FPS_STAMP" 2>/dev/null | tr -d '\r\n')
   if [ "$prev_gf" = "performance" ] || [ -f "$RUNDIR/sf.locked" ]; then
     _uf_fail=0
-    if [ -f "$RUNDIR/sf.locked" ]; then
-      if service call SurfaceFlinger 1035 i32 -1 >/dev/null 2>&1; then
-        rm -f "$RUNDIR/sf.locked" 2>/dev/null
-      else
-        log warn "SurfaceFlinger 1035 解锁失败，保留 sf.locked"
-        _uf_fail=1
-      fi
+    if service call SurfaceFlinger 1035 i32 -1 >/dev/null 2>&1; then
+      rm -f "$RUNDIR/sf.locked" 2>/dev/null
+    elif [ -f "$RUNDIR/sf.locked" ]; then
+      log warn "SurfaceFlinger 1035 解锁失败，保留 sf.locked"
+      _uf_fail=1
     fi
     restore_setting_key system min_refresh_rate || _uf_fail=1
     restore_setting_key system peak_refresh_rate || _uf_fail=1
@@ -328,8 +461,8 @@ perf_fence() {
   _pf_req=${2:-}
   module_disabled && return 0
   [ "$(getprop sys.boot_completed 2>/dev/null)" = "1" ] || return 0
-  # v2.3.1：系统省电模式强制 60 期间让位不硬顶，且不备份刷新率键（防 60 脏值入档）
-  if sys_saver_on; then
+  # 系统省电防 60Hz 焊死（环节2，勿删）：省电期间直接让位，不写任何刷新率键、不更新 gamefps.stamp，若持有 SF 锁先释放
+  if sys_powersave_on; then
     if [ -f "$RUNDIR/sf.locked" ]; then
       service call SurfaceFlinger 1035 i32 -1 >/dev/null 2>&1 && rm -f "$RUNDIR/sf.locked" 2>/dev/null
     fi
@@ -365,10 +498,19 @@ perf_fence() {
   fi
   _pf_s1=$(fast_settings get system peak_refresh_rate 2>/dev/null | tr -d '\r'); _pf_s1=${_pf_s1%%.*}
   _pf_s2=$(fast_settings get secure miui_refresh_rate 2>/dev/null | tr -d '\r'); _pf_s2=${_pf_s2%%.*}
-  if [ "$_pf_s1" = "$_pf_hz" ] && [ "$_pf_s2" = "$_pf_hz" ] && [ -f "$GAME_FPS_STAMP" ]; then
-    _pf_settings_ok=1
+  _pf_s3=$(fast_settings get system min_refresh_rate 2>/dev/null | tr -d '\r'); _pf_s3=${_pf_s3%%.*}
+  if [ "$_pf_hz" -gt 60 ]; then
+    if [ "$_pf_s1" = "$_pf_hz" ] && [ "$_pf_s2" = "$_pf_hz" ] && [ "$_pf_s3" = "$_pf_hz" ] && [ -f "$GAME_FPS_STAMP" ]; then
+      _pf_settings_ok=1
+    else
+      _pf_settings_ok=0
+    fi
   else
-    _pf_settings_ok=0
+    if [ "$_pf_s1" = "$_pf_hz" ] && [ "$_pf_s2" = "$_pf_hz" ] && [ -f "$GAME_FPS_STAMP" ]; then
+      _pf_settings_ok=1
+    else
+      _pf_settings_ok=0
+    fi
   fi
   if [ "$_pf_settings_ok" != "1" ]; then
     for _pf_k in "system:peak_refresh_rate" "secure:user_refresh_rate" "secure:miui_refresh_rate"; do
@@ -382,16 +524,24 @@ perf_fence() {
         fi
       fi
     done
-    if settings_probe_key system min_refresh_rate && [ "$_SP_STATE" != "missing" ]; then
-      settings_bak_record system min_refresh_rate "__DELETE__" &&         fast_settings delete system min_refresh_rate >/dev/null 2>&1
+    if [ "$_pf_hz" -gt 60 ]; then
+      # 游戏/高刷强锁：同步锁定 min_refresh_rate 防止 LTPO/PowerKeeper 掉回 60Hz
+      if settings_probe_key system min_refresh_rate && ! _settings_val_match "$_SP_STATE" "$_SP_VAL" "val" "$_pf_hz"; then
+        settings_bak_record system min_refresh_rate "$_pf_hz" && fast_settings put system min_refresh_rate "$_pf_hz" >/dev/null 2>&1
+      fi
+    else
+      if settings_probe_key system min_refresh_rate && [ "$_SP_STATE" != "missing" ]; then
+        settings_bak_record system min_refresh_rate "__DELETE__" && fast_settings delete system min_refresh_rate >/dev/null 2>&1
+      fi
     fi
   fi
   printf 'performance' > "$GAME_FPS_STAMP" 2>/dev/null
-  # SurfaceFlinger 1035 模式锁：记录 idx:hz，仅在未锁或目标 Hz 变化时动态探测并切换
+  # SurfaceFlinger 1035 模式锁：缓存 idx:hz；游戏 full 模式每周期重申防止被 PowerKeeper/Joyose 顶掉
   _pf_locked=$(head -n 1 "$RUNDIR/sf.locked" 2>/dev/null | tr -d '\r\n')
+  _pf_locked_idx=''
   _pf_locked_hz=''
   case "$_pf_locked" in
-    *:*) _pf_locked_hz=${_pf_locked#*:} ;;
+    *:*) _pf_locked_idx=${_pf_locked%%:*}; _pf_locked_hz=${_pf_locked#*:} ;;
   esac
   if [ "$_pf_locked_hz" != "$_pf_hz" ]; then
     _pf_idx=$(sf_find_mode_idx "$_pf_hz")
@@ -403,6 +553,13 @@ perf_fence() {
       else
         log warn "SurfaceFlinger 模式锁写入失败: idx $_pf_idx (${_pf_hz}Hz)"
       fi
+    fi
+  elif [ "$_pf_mode" = "full" ] && [ "$_pf_hz" -gt 60 ] && [ -n "$_pf_locked_idx" ]; then
+    # 仅在实测刷新率偏离目标（例如下拉状态栏后被系统拉回 60Hz）时重申一次，绝不每 3 秒盲刷 1035 干扰帧节奏
+    _cur_sf_fps=$(read_live_fps 2>/dev/null)
+    case "$_cur_sf_fps" in ''|*[!0-9]*) _cur_sf_fps=0 ;; esac
+    if [ "$_cur_sf_fps" -gt 0 ] && [ "$_cur_sf_fps" -lt $((_pf_hz - 2)) ]; then
+      service call SurfaceFlinger 1035 i32 "$_pf_locked_idx" >/dev/null 2>&1 || true
     fi
   fi
   return 0
@@ -559,23 +716,25 @@ do_telemetry() {
   t_batt=$(num "$(batt_temp_c)")
   pmw=$(num "$(batt_power_mw)")
   fg=''
+  _fg_from_lsp=0
   if [ -r /data/system/smartgov_fg ]; then
-    IFS= read -r _fl < /data/system/smartgov_fg 2>/dev/null || _fl=''
-    _fp=${_fl%%|*}
-    _ft=${_fl##*|}
+    _fp=''; _ft=''
+    IFS='|' read -r _fp _ft < /data/system/smartgov_fg 2>/dev/null || true
+    _fp=${_fp%%$'\r'*}; _ft=${_ft%%$'\r'*}
     case "$_fp" in ''|*[!A-Za-z0-9._]*) _fp='' ;; esac
     case "$_ft" in ''|*[!0-9]*) _ft=0 ;; esac
     _now_s=$(date +%s 2>/dev/null); case "$_now_s" in ''|*[!0-9]*) _now_s=0 ;; esac
     _up_s=$(cut -d. -f1 /proc/uptime 2>/dev/null); case "$_up_s" in ''|*[!0-9]*) _up_s=0 ;; esac
     if [ -n "$_fp" ] && [ "$_ft" -gt 0 ] && [ $((_ft / 1000)) -ge $((_now_s - _up_s)) ] && [ $((_now_s - _ft / 1000)) -le 180 ]; then
       fg=$_fp
+      _fg_from_lsp=1
     fi
   fi
-  [ -z "$fg" ] && fg=$(field foreground)
-  if { [ -z "$fg" ] || [ "$fg" = "none" ]; } && [ "$scr" = "on" ]; then
+  if [ "$_fg_from_lsp" -eq 0 ] && [ "$scr" = "on" ]; then
+    # LSPosed 通道未生效时，遥测接口每 3s 主动探测实时前台，避免一直卡在守护进程 15s 前的旧缓存
     _fg_now=$(date +%s 2>/dev/null); case "$_fg_now" in ''|*[!0-9]*) _fg_now=0 ;; esac
     _fg_last=$(num "$(head -n 1 "$RUNDIR/fg_probe.ts" 2>/dev/null)")
-    if [ $((_fg_now - _fg_last)) -ge 20 ]; then
+    if [ $((_fg_now - _fg_last)) -ge 3 ]; then
       printf '%s\n' "$_fg_now" > "$RUNDIR/fg_probe.ts" 2>/dev/null
       _live_fg=$(dmps window displays \
         | grep -E 'mFocusedApp|mCurrentFocus' \
@@ -587,8 +746,13 @@ do_telemetry() {
       [ -n "$_live_fg" ] && fg=$_live_fg
     fi
   fi
+  [ -z "$fg" ] && fg=$(field foreground)
   [ -z "$fg" ] && fg=none
-  fgsrc=$(field fgsrc); [ -z "$fgsrc" ] && fgsrc=poll
+  if [ "$_fg_from_lsp" -eq 1 ]; then
+    fgsrc=lsp
+  else
+    fgsrc=$(field fgsrc); [ -z "$fgsrc" ] && fgsrc=poll
+  fi
   night=$(field night); [ -z "$night" ] && night=0
   hold=$(num "$(field game_hold)")
   gpu_b=$(gpu_brief)
@@ -668,7 +832,7 @@ do_telemetry() {
   fi
   printf '{'
   _mv=$(sed -n 's/^version=v\{0,1\}//p' "$K70U_ROOT/module.prop" 2>/dev/null | head -n 1)
-  [ -z "$_mv" ] && _mv=2.2.6
+  [ -z "$_mv" ] && _mv=2.3.4
   printf '"version":"%s",' "$_mv"
   printf '"api_version":%s,' "${SMARTGOV_API_VERSION:-2}"
   _dev_name=$(read_device_field DEVICE_NAME)
@@ -689,6 +853,8 @@ do_telemetry() {
   printf '"battery":%s,' "$(num "$cap")"
   printf '"charging":"%s",' "$(json_esc "$chg")"
   printf '"power_mw":%s,' "$pmw"
+  _live_fps=$(read_live_fps 2>/dev/null); case "$_live_fps" in ""|*[!0-9]*) _live_fps=0 ;; esac
+  printf '"fps":%s,' "$_live_fps"
   printf '"temp_cpu":%s,' "$t_cpu"
   printf '"temp_hard":%s,' "$t_hard"
   printf '"temp_valid":%s,' "$t_valid"
@@ -792,8 +958,8 @@ do_status() {
   esac
   printf '==========================================\n'
   _mv=$(sed -n 's/^version=v\{0,1\}//p' "$K70U_ROOT/module.prop" 2>/dev/null | head -n 1)
-  [ -z "$_mv" ] && _mv=2.2.6
-  printf ' K70U 智能省电流畅调度  v%s\n' "$_mv"
+  [ -z "$_mv" ] && _mv=2.3.4
+  printf ' HyperServo  v%s\n' "$_mv"
   printf '==========================================\n'
   printf ' 机型      : %s\n' "$dev"
   printf ' 模块状态  : %s\n' "$enabled"
@@ -926,10 +1092,15 @@ do_doctor() {
   fi
   _exp_cs=$(cfg_get CPUSET_SYSBG 0-6)
   _act_cs=$(head -n 1 /dev/cpuset/system-background/cpus 2>/dev/null | tr -d ' \r')
+  _orig_cs=$(node_orig /dev/cpuset/system-background/cpus 2>/dev/null) || _orig_cs=''
   if [ -z "$_act_cs" ]; then
     printf 'cpuset sysbg: 配置=%s  实际=n/a  [INFO]\n' "$_exp_cs"
   elif [ "$_exp_cs" = "$_act_cs" ]; then
     printf 'cpuset sysbg: 配置=%s  实际=%s  [OK]\n' "$_exp_cs" "$_act_cs"
+  elif { [ "$_act_prof" = "performance" ] || [ "$_act_prof" = "game_sustain" ]; } && { [ "$_act_cs" = "0-3" ] || { [ -n "$_orig_cs" ] && [ "$_act_cs" = "$_orig_cs" ]; }; }; then
+    printf 'cpuset sysbg: 配置=%s  实际=%s（性能/稳帧档保持原厂）  [OK]\n' "$_exp_cs" "$_act_cs"
+  elif [ "$_act_cs" = "0-3" ] || { [ -n "$_orig_cs" ] && [ "$_act_cs" = "$_orig_cs" ]; }; then
+    printf 'cpuset sysbg: 配置=%s  实际=%s（原厂更窄，按安全策略不放宽）  [OK]\n' "$_exp_cs" "$_act_cs"
   else
     printf 'cpuset sysbg: 配置=%s  实际=%s  [WARN 不一致]\n' "$_exp_cs" "$_act_cs"
   fi
@@ -997,7 +1168,7 @@ do_apps() {
         0|60|90|120|144) val="${mode}:${hz}" ;;
         *) printf '无效刷新率: %s（可选 auto/0/60/90/120/144）\n' "$hz"; return 1 ;;
       esac
-      [ -f "$APPCFG" ] || printf '# K70U SmartGov 分应用档位\n' > "$APPCFG"
+      [ -f "$APPCFG" ] || printf '# HyperServo 分应用档位\n' > "$APPCFG"
       awk -F'=' -v p="$pkg" '$1!=p {print}' "$APPCFG" > "$APPCFG.tmp" 2>/dev/null && mv -f "$APPCFG.tmp" "$APPCFG"
       printf '%s=%s\n' "$pkg" "$val" >> "$APPCFG"
       chmod 0644 "$APPCFG" 2>/dev/null
@@ -1297,7 +1468,8 @@ case "$CMD" in
   daemon-stop)
     require_root
     daemon_stop
-    printf '守护进程已停止\n'
+    bypass_and_fastchg_restore
+    printf '守护进程已停止（已还原旁路供电与恒温快充状态）\n'
     ;;
 
   daemon-restart)
@@ -1384,12 +1556,12 @@ case "$CMD" in
 
   dumplog)
     # 一键导出诊断日志：日志+状态+配置+温度+频率+进程 打包成单文件，方便发给作者分析
-    out=/sdcard/Download/K70U-SmartGov-诊断-$(date +%Y%m%d-%H%M%S).log
+    out=/sdcard/Download/HyperServo-诊断-$(date +%Y%m%d-%H%M%S).log
     if ! mkdir -p /sdcard/Download 2>/dev/null || ! touch "$out" 2>/dev/null; then
-      out=/data/local/tmp/K70U-SmartGov-诊断-$(date +%Y%m%d-%H%M%S).log
+      out=/data/local/tmp/HyperServo-诊断-$(date +%Y%m%d-%H%M%S).log
     fi
     {
-      echo "==================== K70U SmartGov 诊断日志 ===================="
+      echo "==================== HyperServo 诊断日志 ===================="
       echo "导出时间: $(date '+%Y-%m-%d %H:%M:%S')  开机: $(cat /proc/uptime 2>/dev/null | cut -d' ' -f1)s"
       echo "----------------------- module.prop -----------------------"
       cat "$K70U_ROOT/module.prop" 2>/dev/null
@@ -1453,7 +1625,7 @@ case "$CMD" in
     ;;
 
   *)
-    printf 'K70U 智能省电流畅调度 v2.3.1\n'
+    printf 'HyperServo v2.3.4\n'
     printf '用法: ctl.sh <command>\n'
     printf '  status              查看完整状态\n'
     printf '  telemetry           输出 JSON 实时遥测\n'

@@ -1,10 +1,10 @@
 #!/system/bin/sh
-# K70U SmartGov - 安装钩子（KernelSU / Magisk installer 加载）
+# HyperServo - 安装钩子（KernelSU / Magisk installer 加载）
 
 RUNDIR=/data/adb/k70u_smartgov
 
 ui_print "------------------------------------------"
-ui_print " K70U 智能省电流畅调度  v2.3.0"
+ui_print " HyperServo  v2.3.4"
 ui_print " 适配: rothko / MT6989 / 天玑 9300+"
 ui_print "------------------------------------------"
 
@@ -16,7 +16,7 @@ PLAT=$(getprop ro.board.platform 2>/dev/null)
 API=$(getprop ro.build.version.sdk 2>/dev/null)
 
 HIT=0
-# v2.3.0：不再把 ro.board.platform=mt6989 当机型依据；只认 rothko/K70U/14T Pro。
+# v2.3.3：不再把 ro.board.platform=mt6989 当机型依据；只认 rothko/K70U/14T Pro。
 HAY=$(printf '%s' "$DEV $VDEV $MODEL $NAME" | tr 'A-Z' 'a-z')
 case "$HAY" in
   *rothko*|*2407frk8ec*|*"k70 ultra"*|*"14t pro"*|*"14tpro"*) HIT=1 ;;
@@ -53,7 +53,7 @@ ui_print " Android API: ${API:-unknown} / KernelSU: ${KSU_VER:-unknown}"
 
 # 运行数据放模块目录外，升级不丢用户配置，并自动补全新增配置项
 mkdir -p "$RUNDIR/log" 2>/dev/null
-# v2.3.0：安装阶段识别当前机型并持久化到 $RUNDIR/device.info，供 ctl.sh telemetry 与 App 同步显示
+# v2.3.3：安装阶段识别当前机型并持久化到 $RUNDIR/device.info，供 ctl.sh telemetry 与 App 同步显示
 _det_name=''
 if [ -f "$MODPATH/bin/common.sh" ]; then
   if ( . "$MODPATH/bin/common.sh" && save_device_info ) </dev/null >/dev/null 2>&1; then
@@ -93,6 +93,26 @@ else
     printf 'GPU_BALANCED_PCT=85\n' >> "$RUNDIR/config.cfg"
     ui_print " 新增均衡档 GPU 限频 GPU_BALANCED_PCT=85"
   fi
+  # 自动合并新增默认游戏包名（如无畏契约 com.tencent.tmgp.codev），保留用户原有自定义列表
+  _def_gp=$(sed -n 's/^GAME_PKGS=//p' "$MODPATH/config.cfg" 2>/dev/null | head -n 1 | tr -d '\r')
+  _usr_gp=$(sed -n 's/^GAME_PKGS=//p' "$RUNDIR/config.cfg" 2>/dev/null | head -n 1 | tr -d '\r')
+  if [ -n "$_def_gp" ] && [ -n "$_usr_gp" ]; then
+    _merged_gp=$_usr_gp
+    _gp_added=0
+    _oifs=$IFS; IFS=','
+    for _gp in $_def_gp; do
+      [ -z "$_gp" ] && continue
+      case ",$_merged_gp," in
+        *",$_gp,"*) ;;
+        *) _merged_gp="${_merged_gp},${_gp}"; _gp_added=$((_gp_added + 1)) ;;
+      esac
+    done
+    IFS=$_oifs
+    if [ "$_gp_added" -gt 0 ]; then
+      grep -v '^GAME_PKGS=' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null         && printf 'GAME_PKGS=%s\n' "$_merged_gp" >> "$RUNDIR/config.cfg.tmp"         && mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg"
+      ui_print " 已自动补入 ${_gp_added} 个新增内置游戏包名"
+    fi
+  fi
 
 fi
 chmod 0644 "$RUNDIR/config.cfg" 2>/dev/null
@@ -100,7 +120,7 @@ chmod 0644 "$RUNDIR/config.cfg" 2>/dev/null
 # 仅清理旧版脚本写入的强制项与临时锁；不动用户自己在显示设置里选的
 # user_refresh_rate / miui_refresh_rate / peak_refresh_rate。
 ui_print " 正在核验系统设置与旧版残留（请稍候）..."
-# v2.3.0：非目标机型首次安装不做 SF 显示模式写入；仅当目标机型或存在旧锁标记时清理
+# v2.3.3：非目标机型首次安装不做 SF 显示模式写入；仅当目标机型或存在旧锁标记时清理
 _sf_unlock_ok=1
 if [ "$HIT" = "1" ] || [ -f "$RUNDIR/sf.locked" ]; then
   if service call SurfaceFlinger 1035 i32 -1 </dev/null >/dev/null 2>&1; then
@@ -154,7 +174,7 @@ done
 [ "$_sf_unlock_ok" = "1" ] && rm -f "$RUNDIR/sf.locked" 2>/dev/null
 rm -f "$RUNDIR/joyose.suppressed" "$RUNDIR/gamefps.stamp" "$RUNDIR/refresh.stamp" 2>/dev/null
 [ "$_rf_fixed" = "1" ] && ui_print " 已清除旧版残留的刷新率强制设置（交还系统默认管理）"
-[ -f "$RUNDIR/app_profiles.cfg" ] || printf '# K70U SmartGov 分应用档位配置 (包名=performance|balanced|powersave)\n' > "$RUNDIR/app_profiles.cfg" 2>/dev/null
+[ -f "$RUNDIR/app_profiles.cfg" ] || printf '# HyperServo 分应用档位配置 (包名=performance|balanced|powersave)\n' > "$RUNDIR/app_profiles.cfg" 2>/dev/null
 chmod 0644 "$RUNDIR/app_profiles.cfg" 2>/dev/null
 # v2.1.5：安装/升级阶段不再无条件解除 PPM 限制或拉高 CPU 上限。
 # 旧版遗留限制交由运行时按 mine 归属记录安全恢复；无法确认归属时让位。
@@ -203,6 +223,9 @@ ui_print " 重要提醒: 请勿与 Scene 等调度工具同时开启频率控制
 if [ "$(getprop sys.boot_completed 2>/dev/null)" = "1" ]; then
   sh "$MODPATH/bin/ctl.sh" daemon-stop >/dev/null 2>&1
   if [ "$_had_disabled" = "1" ]; then
+    if [ -f "$MODPATH/bin/common.sh" ]; then
+      ( . "$MODPATH/bin/common.sh" && bypass_and_fastchg_restore ) </dev/null >/dev/null 2>&1 || true
+    fi
     if [ "$_dis_type" = "guard" ]; then
       ui_print " 模块当前处于 Bootloop 自动保护停用状态：已完成文件升级，保持停用"
       ui_print " 如确认系统已稳定，请手动执行 ctl.sh enable 显式恢复"

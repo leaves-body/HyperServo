@@ -252,9 +252,22 @@ cap_pct() {
       return 2
     fi
   fi
-  if w "$p/scaling_max_freq" "$target"; then
+  _wrc=0
+  w "$p/scaling_max_freq" "$target" || _wrc=$?
+  if [ "$_wrc" -eq 0 ]; then
     mine_set "$_mkey" "$target"
     return 0
+  elif [ "$_wrc" -eq 2 ]; then
+    # 内核钳位：若实读值有效且确实比写前降低了（说明是我方写入后被内核吸附），按实读值记账归属防止焊死；
+    # 若与写前相同或已被原厂压得更低，则按让位返回 2 不冒领归属。
+    case "$_W_GOT" in
+      ''|*[!0-9]*) return 1 ;;
+    esac
+    if [ "$_W_GOT" -gt 0 ] && [ "$_W_GOT" -lt "$cur" ]; then
+      mine_set "$_mkey" "$_W_GOT"
+      return 0
+    fi
+    return 2
   fi
   return 1
 }
@@ -745,16 +758,25 @@ mtk_node_off() {
 if is_on "$(cfg_get MTK_GAME_TUNE 1)"; then
   case "$P" in
     performance|game_sustain)
-      _fg_gcc=1; _fg_aff=1; _ged_m=599; _migt_m=2
+      mtk_node_w fpsgo_gcc  /sys/module/mtk_fpsgo/parameters/gcc_enable     1
+      mtk_node_w fpsgo_aff  /sys/module/mtk_fpsgo/parameters/boost_affinity 1
+      mtk_node_w ged_margin /sys/kernel/ged/hal/dvfs_margin_value           599
+      mtk_node_w migt_perf  /sys/module/migt/parameters/perf_mod            2
+      ;;
+    powersave)
+      mtk_node_w fpsgo_gcc  /sys/module/mtk_fpsgo/parameters/gcc_enable     0
+      mtk_node_w fpsgo_aff  /sys/module/mtk_fpsgo/parameters/boost_affinity 0
+      mtk_node_w ged_margin /sys/kernel/ged/hal/dvfs_margin_value           520
+      mtk_node_w migt_perf  /sys/module/migt/parameters/perf_mod            1
       ;;
     *)
-      _fg_gcc=0; _fg_aff=0; _ged_m=520; _migt_m=1
+      # 均衡档不再强行关闭 FPSGO/GED，还原系统原值，避免未入库游戏或小窗场景出现帧率负优化
+      mtk_node_off fpsgo_gcc  /sys/module/mtk_fpsgo/parameters/gcc_enable
+      mtk_node_off fpsgo_aff  /sys/module/mtk_fpsgo/parameters/boost_affinity
+      mtk_node_off ged_margin /sys/kernel/ged/hal/dvfs_margin_value
+      mtk_node_off migt_perf  /sys/module/migt/parameters/perf_mod
       ;;
   esac
-  mtk_node_w fpsgo_gcc  /sys/module/mtk_fpsgo/parameters/gcc_enable     "$_fg_gcc"
-  mtk_node_w fpsgo_aff  /sys/module/mtk_fpsgo/parameters/boost_affinity "$_fg_aff"
-  mtk_node_w ged_margin /sys/kernel/ged/hal/dvfs_margin_value           "$_ged_m"
-  mtk_node_w migt_perf  /sys/module/migt/parameters/perf_mod            "$_migt_m"
 else
   mtk_node_off fpsgo_gcc  /sys/module/mtk_fpsgo/parameters/gcc_enable
   mtk_node_off fpsgo_aff  /sys/module/mtk_fpsgo/parameters/boost_affinity

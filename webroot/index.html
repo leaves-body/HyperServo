@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<title>K70U SmartGov</title>
+<title>HyperServo</title>
 <style>
 :root{
   --bg:#f4f6fa;--card:#ffffff;--card2:#eef2f7;--text:#111827;--sub:#64748b;
@@ -66,11 +66,11 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
       <div class="brand">
         <div class="logo">S</div>
         <div>
-          <h1>K70U SmartGov</h1>
+          <h1>HyperServo</h1>
           <p>MT6989 调度模块 · WebUI 引导页</p>
         </div>
       </div>
-      <span class="pill" id="verPill">v2.3.1</span>
+      <span class="pill" id="verPill">v2.3.4</span>
     </div>
 
     <div class="stats">
@@ -80,10 +80,10 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
     </div>
 
     <div class="notice" id="noticeBox">
-      完整调度设置、实时遥测、分应用刷率与自检诊断已迁移至 <b>SmartGov Manager</b> 独立客户端，本页仅保留状态确认、一键跳转与紧急保底。
+      完整调度设置、实时遥测、分应用刷率与自检诊断已迁移至 <b>HyperServo</b> 独立客户端，本页仅保留状态确认、一键跳转与紧急保底。
     </div>
 
-    <button class="btn-primary" id="btnMain">打开 SmartGov 客户端</button>
+    <button class="btn-primary" id="btnMain">打开 HyperServo 客户端</button>
 
     <div class="links">
       <button class="link-btn" data-url="https://github.com/leaves-body/K70U-SmartGov/releases">GitHub 下载</button>
@@ -226,13 +226,13 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
     if (state.hasApp) {
       stApp.textContent = '已安装';
       stApp.className = 'v ok';
-      btnMain.textContent = '打开 SmartGov 客户端';
-      notice.innerHTML = '已检测到 <b>SmartGov Manager</b> 客户端，点击下方按钮即可直接进入完整控制台。';
+      btnMain.textContent = '打开 HyperServo 客户端';
+      notice.innerHTML = '已检测到 <b>HyperServo</b> 客户端，点击下方按钮即可直接进入完整控制台。';
     } else {
       stApp.textContent = '未安装';
       stApp.className = 'v warn';
-      btnMain.textContent = '下载 SmartGov 客户端';
-      notice.innerHTML = '当前未安装 <b>SmartGov Manager</b> 客户端。请从 GitHub Releases 或酷安下载安装，以使用完整调节、遥测与诊断功能。';
+      btnMain.textContent = '下载 HyperServo 客户端';
+      notice.innerHTML = '当前未安装 <b>HyperServo</b> 客户端。请从 GitHub Releases 或酷安下载安装，以使用完整调节、遥测与诊断功能。';
     }
   }
 
@@ -266,8 +266,8 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
   document.getElementById('btnMain').onclick = function () {
     if (state.hasApp) {
       exec('am start -n ' + PKG + '/.MainActivity').then(function (r) {
-        if (r.code === 0) toast('正在拉起 SmartGov 客户端…');
-        else toast('拉起失败，请手动从桌面打开 SmartGov');
+        if (r.code === 0) toast('正在拉起 HyperServo 客户端…');
+        else toast('拉起失败，请手动从桌面打开 HyperServo');
       });
     } else {
       toast('正在打开下载页…');

@@ -47,6 +47,7 @@ if ! mkdir "$LOCKD" 2>/dev/null; then
   old=$(head -n 1 "$LOCKD/pid" 2>/dev/null | tr -cd '0-9')
   [ -n "$old" ] || old=$(head -n 1 "$PIDF" 2>/dev/null | tr -cd '0-9')
   _scened_alive "$old" && exit 0
+  rm -f "$LOCKD/pid" 2>/dev/null
   rmdir "$LOCKD" 2>/dev/null
   mkdir "$LOCKD" 2>/dev/null || exit 0
 fi
@@ -82,9 +83,9 @@ LSP_FG=/data/system/smartgov_fg
 # 模块停用/卸载/重启后残留的旧文件自动失效，安全回退 dumpsys，绝不会拿陈旧包名误判。
 lsp_fg() {
   [ -r "$LSP_FG" ] || return 1
-  _line=$(cat "$LSP_FG" 2>/dev/null | tr -d '\r\n')
-  _p=${_line%%|*}
-  _ts=${_line##*|}
+  _p=''; _ts=''
+  IFS='|' read -r _p _ts < "$LSP_FG" 2>/dev/null || true
+  _p=${_p%%$'\r'*}; _ts=${_ts%%$'\r'*}
   case "$_p" in ''|*[!A-Za-z0-9._]*) return 1 ;; esac
   case "$_ts" in ''|*[!0-9]*) return 1 ;; esac
   _now=$(date +%s 2>/dev/null)
@@ -107,6 +108,29 @@ pkg_alive() {
     pidof "$1" >/dev/null 2>&1 && return 0
   fi
   ps -A -o ARGS 2>/dev/null | grep -Fqx "$1"
+}
+
+# 瞬态系统覆盖层/小窗/游戏侧边栏：这些窗口获得焦点时不代表退出游戏
+is_overlay_pkg() {
+  case "$1" in
+    com.android.systemui|com.miui.securitycenter|com.xiaomi.gamecenter|com.xiaomi.joyose|com.k70u.smartgov|com.android.permissioncontroller|com.miui.freeform|com.miui.notification)
+      return 0 ;;
+  esac
+  return 1
+}
+
+# 当焦点被控制中心/小窗/游戏工具箱占用时，从底层可见窗口找回正在运行的游戏包名
+fg_visible_game() {
+  _vlist=$(dmps activity activities 2>/dev/null     | grep -E 'topResumedActivity|mResumedActivity|ResumedActivity'     | grep -oE '[A-Za-z][A-Za-z0-9._]*/[A-Za-z0-9._]+'     | cut -d/ -f1)
+  for _vp in $_vlist; do
+    [ -z "$_vp" ] && continue
+    is_overlay_pkg "$_vp" && continue
+    if [ "$(app_rule "$_vp" 2>/dev/null)" = "performance" ] && pkg_alive "$_vp"; then
+      printf '%s' "$_vp"
+      return 0
+    fi
+  done
+  return 1
 }
 
 fg_pkg() {
@@ -395,12 +419,12 @@ decide() {
   #    (CPU 50%/GPU 55%)，120 帧游戏被压到 60 上下（v2.0.15 修复）。
   #    游戏中改为 game_sustain 温和限频；电池 >=CHG_THERMAL_GAME_C(默认50)
   #    仍进 sustain，>=55°C 真危险才进省电档。非游戏保持原保护不变。
-  cth=$(num "$(cfg_get CHG_THERMAL_C 46)")
+  cth=$(num "$(cfg_get CHG_THERMAL_C 45)")
   if [ "$cth" -gt 0 ] && is_plugged "$chg"; then
     if [ "${t_batt_valid:-0}" = "1" ]; then
-      if [ "$t_batt" -ge "$cth" ]; then
+      if [ "$t_batt" -gt "$cth" ]; then
         chg_hot=1
-      elif [ "$t_batt" -le $((cth - 2)) ]; then
+      else
         chg_hot=0
       fi
     fi
@@ -433,12 +457,12 @@ decide() {
     guard_hot=0
   fi
 
-  # 游戏电池温度前置稳帧门（2°C 回差，默认 46°C 触发 / 44°C 退出）
-  gbs=$(num "$(cfg_get GAME_BATT_SUSTAIN_C 46)")
+  # 游戏电池温度前置稳帧门（默认 >45°C 开启，降至 <=45°C 立即恢复正常）
+  gbs=$(num "$(cfg_get GAME_BATT_SUSTAIN_C 45)")
   if [ "$gbs" -gt 0 ]; then
     if [ "${t_batt_valid:-0}" = "1" ]; then
-      if [ "$t_batt" -ge "$gbs" ]; then batt_sustain_hot=1
-      elif [ "$t_batt" -le $((gbs - 2)) ]; then batt_sustain_hot=0
+      if [ "$t_batt" -gt "$gbs" ]; then batt_sustain_hot=1
+      else batt_sustain_hot=0
       fi
     fi
   else
@@ -448,14 +472,18 @@ decide() {
   # 手动锁档同样受温度保护约束（硬温控与充电温控已在上方优先执行）；
   # 手锁 performance 达 78°C CPU 或 46°C 电池时先走温和 game_sustain 而不是骤降 powersave。
   if [ -n "$locked_target" ]; then
-    if [ "${guard_hot:-0}" = "1" ] && [ "$locked_target" != "powersave" ]; then
-      if [ "$locked_target" = "performance" ] && is_on "$(cfg_get GAME_SUSTAIN_ENABLE 1)"; then
+    if [ "$locked_target" = "performance" ]; then
+      if [ "${batt_sustain_hot:-0}" = "1" ] && is_on "$(cfg_get GAME_SUSTAIN_ENABLE 1)"; then
         TARGET=game_sustain; REASON=game_thermal; return 0
       fi
+      if [ "${gbs:-0}" -le 0 ] && [ "${guard_hot:-0}" = "1" ]; then
+        if is_on "$(cfg_get GAME_SUSTAIN_ENABLE 1)"; then
+          TARGET=game_sustain; REASON=game_thermal; return 0
+        fi
+        TARGET=powersave; REASON=heat_locked; return 0
+      fi
+    elif [ "${guard_hot:-0}" = "1" ] && [ "$locked_target" != "powersave" ]; then
       TARGET=powersave; REASON=heat_locked; return 0
-    fi
-    if [ "${batt_sustain_hot:-0}" = "1" ] && [ "$locked_target" = "performance" ] && is_on "$(cfg_get GAME_SUSTAIN_ENABLE 1)"; then
-      TARGET=game_sustain; REASON=game_thermal; return 0
     fi
     if [ "${t_valid:-0}" != "1" ] && [ "$locked_target" = "performance" ]; then
       if is_on "$(cfg_get GAME_SUSTAIN_ENABLE 1)"; then
@@ -464,6 +492,11 @@ decide() {
       TARGET=balanced; REASON=sensor_unknown; return 0
     fi
     TARGET=$locked_target; REASON=locked; return 0
+  fi
+
+  # 2b) 系统省电模式守卫：用户开启系统省电/超级省电时，绝不拉起性能档或强锁高刷对抗系统
+  if sys_powersave_on; then
+    TARGET=powersave; REASON=sys_powersave; return 0
   fi
 
   # 3) 游戏/性能应用：普通温度阈值触发温和 game_sustain，而不是骤降到 powersave。
@@ -477,15 +510,19 @@ decide() {
       fi
       TARGET=balanced; REASON=sensor_unknown; return 0
     fi
-    if [ "${guard_hot:-0}" = "1" ]; then
+    if [ "${batt_sustain_hot:-0}" = "1" ]; then
       if is_on "$(cfg_get GAME_SUSTAIN_ENABLE 1)"; then
         TARGET=game_sustain; REASON=game_thermal; return 0
       fi
-      # 关闭稳帧档后，普通温度保护阈值仍必须优先于游戏性能档
       TARGET=powersave; REASON=game_heat; return 0
     fi
-    if [ "${batt_sustain_hot:-0}" = "1" ] && is_on "$(cfg_get GAME_SUSTAIN_ENABLE 1)"; then
-      TARGET=game_sustain; REASON=game_thermal; return 0
+    # 仅在关闭电池温度门(GAME_BATT_SUSTAIN_C=0)时才退回按 CPU 78°C 降档，
+    # 避免天玑 9300+ 游戏瞬时 78-85°C 结温在电池仅 42°C 时误触发降档
+    if [ "${gbs:-0}" -le 0 ] && [ "${guard_hot:-0}" = "1" ]; then
+      if is_on "$(cfg_get GAME_SUSTAIN_ENABLE 1)"; then
+        TARGET=game_sustain; REASON=game_thermal; return 0
+      fi
+      TARGET=powersave; REASON=game_heat; return 0
     fi
     TARGET=performance; REASON=game; return 0
   fi
@@ -562,6 +599,7 @@ last=''
 game_hold=0
 fg=''
 fg_rule=''
+last_game_pkg=''
 t_cpu=-1
 t_hard=0
 t_batt=0
@@ -582,9 +620,6 @@ last_maint=0
 
 while :; do
   module_disabled && shutdown_restore
-
-  # v2.3.1：系统省电模式沿监控（省电期暂停刷新率写入/备份，退出沿自动恢复防 60 焊死）
-  saver_watch
 
   # 每轮重读配置：WebUI/ctl.sh 改配置后立即生效，不再残留旧的 BYPASS_CHG 等值
   cfg_load
@@ -674,9 +709,23 @@ while :; do
       fi
       fg_rule=$(app_rule "$fg" 2>/dev/null)
     fi
+    # 下拉状态栏/开游戏侧边栏/开小窗(含 HyperServo 自身)时，穿透识别底层仍在运行的游戏，避免误掉回均衡档
+    if [ "$fg_rule" != "performance" ] && is_overlay_pkg "$fg"; then
+      _ug=$(fg_visible_game 2>/dev/null) || _ug=''
+      if [ -z "$_ug" ] && [ -n "$last_game_pkg" ] && [ "$game_hold" -gt 0 ] && pkg_alive "$last_game_pkg"; then
+        _ug=$last_game_pkg
+      fi
+      if [ -n "$_ug" ]; then
+        fg=$_ug
+        fg_rule=performance
+      fi
+    fi
     if [ "$fg_rule" = "performance" ]; then
       if [ "$game_hold" -le 0 ]; then slog "识别到性能/游戏前台: $fg"; fi
+      last_game_pkg=$fg
       game_hold=$GSTICK
+    elif [ -n "$last_game_pkg" ] && ! pkg_alive "$last_game_pkg"; then
+      last_game_pkg=''
     fi
   else
     fg=''
@@ -684,6 +733,8 @@ while :; do
     fgsrc=off
   fi
 
+  # 系统省电防 60Hz 焊死（环节4，勿删）：记录省电前高刷快照并在退出沿救回强制 60Hz
+  saver_guard_tick
   decide
   target=$TARGET
 
@@ -775,7 +826,7 @@ while :; do
     fi
   fi
   if [ "$_eff_hz" -ge 60 ] && [ "$_eff_hz" -le 165 ]; then
-    if [ "$fg_rule" = "performance" ]; then
+    if [ "$fg_rule" = "performance" ] || [ "$target" = "performance" ] || [ "$target" = "game_sustain" ]; then
       sh "$CTL" fence full "$_eff_hz" >/dev/null 2>&1
     else
       sh "$CTL" fence refresh "$_eff_hz" >/dev/null 2>&1
@@ -788,11 +839,10 @@ while :; do
   if [ "$scr" = "on" ]; then
     iv=$(num "$(cfg_get POLL_SCREEN_ON 15)")
     [ "$iv" -lt 5 ] && iv=15
-    if { [ "$_eff_hz" -ge 60 ] && [ "$_eff_hz" -le 165 ]; } || { [ "$game_hold" -gt 0 ] && { [ "$target" = "performance" ] || [ "$target" = "game_sustain" ]; }; }; then
-      # v2.2.4：分应用刷新率锁生效时缩短检查步长至 3s，切出应用立即跳出释放围栏，避免继续重申旧 Hz；
-      # 且 <=60Hz 降刷省电场景无需每片重申围栏子进程，减少刷视频唤醒开销
+    if { [ "$_eff_hz" -ge 60 ] && [ "$_eff_hz" -le 165 ]; } || [ -n "$fg_rule" ] || [ -n "$_app_hz" ] || { [ "$game_hold" -gt 0 ] && { [ "$target" = "performance" ] || [ "$target" = "game_sustain" ]; }; }; then
+      # 分应用策略（省电/60Hz/游戏）生效时步长缩至 3s，切出应用立即跳出并恢复高刷/切档
       _slice_cap=5
-      [ -n "$_app_hz" ] && _slice_cap=3
+      if [ -n "$_app_hz" ] || [ -n "$fg_rule" ]; then _slice_cap=3; fi
       left=$iv
       while [ "$left" -gt 0 ]; do
         step=$left
@@ -802,13 +852,19 @@ while :; do
         slept=$((slept + step))
         module_disabled && shutdown_restore
         [ "$(screen_state_fast)" != "on" ] && [ "$(screen_state)" != "on" ] && break
-        if [ -n "$fg" ] && [ -n "$_app_hz" ]; then
+        if [ -n "$fg" ] && { [ -n "$_app_hz" ] || [ -n "$fg_rule" ]; }; then
           ! pkg_alive "$fg" && break
           _fg_now=$(fg_pkg 2>/dev/null)
-          [ -n "$_fg_now" ] && [ "$_fg_now" != "$fg" ] && break
+          if [ -n "$_fg_now" ] && [ "$_fg_now" != "$fg" ]; then
+            if [ "$fg_rule" = "performance" ] && is_overlay_pkg "$_fg_now"; then
+              :
+            else
+              break
+            fi
+          fi
         fi
         if [ "$_eff_hz" -gt 60 ] && [ "$_eff_hz" -le 165 ]; then
-          if [ "$fg_rule" = "performance" ]; then
+          if [ "$fg_rule" = "performance" ] || [ "$target" = "performance" ] || [ "$target" = "game_sustain" ]; then
             sh "$CTL" fence full "$_eff_hz" >/dev/null 2>&1
           else
             sh "$CTL" fence refresh "$_eff_hz" >/dev/null 2>&1
@@ -816,15 +872,31 @@ while :; do
         fi
       done
     else
-      # v2.0.17：分片睡眠，每 5s 查一次停用标记，拨开关后最迟 5s 还原
+      # v2.3.3：若 LSPosed 前台通道在线，改为 1s 零开销文件检查（纯 builtin read，零 fork/dumpsys），
+      # 切应用瞬间立刻跳出睡眠完成切档；无 LSPosed 时保持 5s 分片查停用标记。
       left=$iv
+      _lsp_watch=0
+      [ "$fgsrc" = "lsp" ] && [ -r "$LSP_FG" ] && _lsp_watch=1
+      _lsp_prev_fg=$fg
       while [ "$left" -gt 0 ]; do
-        step=$left
-        [ "$step" -gt 5 ] && step=5
+        if [ "$_lsp_watch" -eq 1 ]; then
+          step=1
+        else
+          step=$left
+          [ "$step" -gt 5 ] && step=5
+        fi
         sleep "$step"
         left=$((left - step))
         slept=$((slept + step))
         module_disabled && shutdown_restore
+        if [ "$_lsp_watch" -eq 1 ] && [ -r "$LSP_FG" ]; then
+          _wp=''; _wt=''
+          IFS='|' read -r _wp _wt < "$LSP_FG" 2>/dev/null || true
+          _wp=${_wp%%$'\r'*}
+          if [ -n "$_wp" ] && [ "$_wp" != "$_lsp_prev_fg" ]; then
+            break
+          fi
+        fi
       done
     fi
   else

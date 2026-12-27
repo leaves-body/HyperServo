@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# K70U SmartGov - Action 按钮（KernelSU / Magisk 管理器点「操作」触发）
+# HyperServo - Action 按钮（KernelSU / Magisk 管理器点「操作」触发）
 MODDIR=${0%/*}
 CTL="$MODDIR/bin/ctl.sh"
 

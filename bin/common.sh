@@ -18,7 +18,7 @@ SCENE=$RUNDIR/scene
 PIDF=$RUNDIR/scened.pid
 mkdir -p "$RUNDIR/log" 2>/dev/null
 [ -f "$CFG" ] || cp "$K70U_ROOT/config.cfg" "$CFG" 2>/dev/null
-[ -f "$APPCFG" ] || printf '# K70U SmartGov 分应用档位配置 (包名=performance|balanced|powersave)\n' > "$APPCFG" 2>/dev/null
+[ -f "$APPCFG" ] || printf '# HyperServo 分应用档位配置 (包名=performance|balanced|powersave)\n' > "$APPCFG" 2>/dev/null
 
 # 内建快速读首行（零 fork）
 read1() {
@@ -141,6 +141,14 @@ cfg_lock_release() {
 }
 
 # ---------- config ----------
+cfg_key_allowed() {
+  case "$1" in
+    PROFILE|SCENE_ENABLE|NIGHT_ENABLE|NIGHT_START|NIGHT_END|LOW_BATTERY|CHARGE_PROFILE|SCREEN_OFF_POWERSAVE|SCREEN_OFF_MAINT|GAME_BOOST|GAME_STICKY_S|GAME_PKGS|THERMAL_GUARD_C|HARD_THERMAL_C|HARD_THERMAL_GAME_C|HARD_THERMAL_ALL_C|CHG_THERMAL_C|BAL_PCT_BIG|BAL_PCT_MID|BAL_PCT_LITTLE|POW_PCT_BIG|POW_PCT_MID|POW_PCT_LITTLE|CPU_FLOOR_MHZ|PPM_LOCK|POWERSAVE_UP_RATE_US|GAME_UNLOCK_120|GAME_SUPPRESS_JOYOSE|GAME_REFRESH_HZ|PERF_LOCK_HZ|GAME_SF_LOCK|REFRESH_LOCK_SCOPE|CHG_THERMAL_GAME_C|REFRESH_ENABLE|REFRESH_POWERSAVE_HZ|ANIM_SCALE|SCAN_TWEAK|LOG_ENABLE|POLL_SCREEN_ON|POLL_SCREEN_OFF|CPUSET_SYSBG|REAPPLY_TICKS|GAME_SUSTAIN_ENABLE|GAME_SUSTAIN_BIG_PCT|GAME_SUSTAIN_MID_PCT|GAME_SUSTAIN_LITTLE_PCT|GAME_SUSTAIN_GPU_PCT|FENCE_BATT_MAX_C|GPU_CTRL|GPU_POWERSAVE_PCT|GPU_BALANCED_PCT|GPU_GAME_MAX_MHZ|MTK_GAME_TUNE|GAME_BATT_SUSTAIN_C|DEV_MODE|FAST_CHG_ENABLE|FAST_CHG_MAX_C|DEV_THERM_ENABLE|DEV_CPU_ENABLE|DEV_ZRAM_ENABLE|ZRAM_SWAPPINESS|BYPASS_CHARGE|CHARGE_LIMIT_PCT|SPEED_MODE_LINK|SMART_FPS_OFF|DDR_FLOOR_BOOST|KERNEL_TRACE_OFF)
+      return 0 ;;
+  esac
+  return 1
+}
+
 cfg_load() {
   [ -f "$CFG" ] || return 1
   while IFS= read -r _line || [ -n "$_line" ]; do
@@ -152,15 +160,14 @@ cfg_load() {
         case "$_k" in
           *' '*|*'	'*) _k=$(printf '%s' "$_k" | tr -d ' \t') ;;
         esac
-        case "$_k" in
-          [A-Z]*)
-            case "$_k" in
-              *[!A-Z0-9_]*) continue ;;
-            esac
-            _v=${_line#*=}
-            export "$_k=$_v"
-            ;;
-        esac
+        cfg_key_allowed "$_k" || continue
+        _v=${_line#*=}
+        # 拒绝换行/Shell 元字符/空白，防止手改 config.cfg 绕过校验或覆盖 MODDIR/PATH
+        case "$_v" in ''|*[!A-Za-z0-9_.,:/+-]*) continue ;; esac
+        if type cfg_validate_kv >/dev/null 2>&1; then
+          cfg_validate_kv "$_k" "$_v" >/dev/null 2>&1 || continue
+        fi
+        export "$_k=$_v"
         ;;
     esac
   done < "$CFG"
@@ -318,7 +325,7 @@ cfg_set() {
   cleanup_cfg_lock() { rm -f "$tmp" 2>/dev/null; cfg_lock_release; }
 
   if [ ! -f "$CFG" ]; then
-    { printf '# K70U SmartGov config\n'; printf '%s=%s\n' "$k" "$v"; } > "$tmp" || { cleanup_cfg_lock; return 1; }
+    { printf '# HyperServo config\n'; printf '%s=%s\n' "$k" "$v"; } > "$tmp" || { cleanup_cfg_lock; return 1; }
   else
     : > "$tmp" || { cleanup_cfg_lock; return 1; }
     awk -v k="$k" -v v="$v" '
@@ -413,7 +420,7 @@ cfg_set_batch() {
     _tx_files_equal "$CFG" "$_tx_bak" || { warn_always "配置快照校验失败"; _tx_cleanup 0; return 1; }
     cp "$CFG" "$_tx_tmp" 2>/dev/null || { _tx_cleanup 0; return 1; }
   else
-    printf '# K70U SmartGov config\n' > "$_tx_tmp" || { _tx_cleanup 0; return 1; }
+    printf '# HyperServo config\n' > "$_tx_tmp" || { _tx_cleanup 0; return 1; }
   fi
 
   for _pair in "$@"; do
@@ -575,7 +582,9 @@ node_backup() {
   if [ -f "$BAK" ] && awk -F'|' -v k="$_bn" '$1 == k { f=1; exit } END { exit !f }' "$BAK" 2>/dev/null; then
     return 0
   fi
-  IFS= read -r _bv < "$_bn" 2>/dev/null || return 0
+  _bv=''
+  IFS= read -r _bv < "$_bn" 2>/dev/null || true
+  [ -z "$_bv" ] && _bv=$(head -n 1 "$_bn" 2>/dev/null | tr -d '\r')
   _bv=${_bv%%$'\r'*}
   [ -n "$_bv" ] || return 0
   printf '%s|%s\n' "$_bn" "$_bv" >> "$BAK" 2>/dev/null
@@ -636,9 +645,11 @@ w() {
   node_allowed "$_wn" || { log warn "拒绝写入白名单外节点: $_wn"; return 1; }
   [ -f "$_wn" ] || return 1
   if [ -r "$_wn" ] && ! _w_is_writeonly "$_wn"; then
-    IFS= read -r _wcur < "$_wn" 2>/dev/null || _wcur=''
+    _wcur=''
+    IFS= read -r _wcur < "$_wn" 2>/dev/null || true
+    [ -z "$_wcur" ] && _wcur=$(head -n 1 "$_wn" 2>/dev/null | tr -d '\r')
     _wcur=${_wcur%%$'\r'*}
-    if _w_norm_eq "$_wcur" "$_wv"; then
+    if [ -n "$_wcur" ] && _w_norm_eq "$_wcur" "$_wv"; then
       _W_STATUS='ok'; _W_GOT=$_wcur
       return 0
     fi
@@ -651,17 +662,23 @@ w() {
     return 1
   fi
   if [ -r "$_wn" ] && ! _w_is_writeonly "$_wn"; then
-    IFS= read -r _wgot < "$_wn" 2>/dev/null || _wgot=''
+    _wgot=''
+    IFS= read -r _wgot < "$_wn" 2>/dev/null || true
+    [ -z "$_wgot" ] && _wgot=$(head -n 1 "$_wn" 2>/dev/null | tr -d '\r')
     _wgot=${_wgot%%$'\r'*}
     _W_GOT=$_wgot
-    if _w_norm_eq "$_wgot" "$_wv"; then
+    if [ -z "$_wgot" ]; then
+      _W_STATUS='writeonly'
+      log set "$_wn = $_wv (不可回读)"
+      return 0
+    elif _w_norm_eq "$_wgot" "$_wv"; then
       _W_STATUS='ok'
       log set "$_wn = $_wv"
       return 0
     else
       _W_STATUS='clamped'
-      _w_record_warn "clamped" "$_wn" "want=$_wv,got=${_wgot:-empty}"
-      log warn "节点写入被系统调整/钳位: $_wn 期望=$_wv 实读=${_wgot:-空}"
+      _w_record_warn "clamped" "$_wn" "want=$_wv,got=$_wgot"
+      log warn "节点写入被系统调整/钳位: $_wn 期望=$_wv 实读=$_wgot"
       return 2
     fi
   fi
@@ -676,7 +693,8 @@ rw() {
   [ -f "$BAK" ] || return 1
   _rorig=$(node_orig "$_rn")
   [ -n "$_rorig" ] || return 1
-  IFS= read -r _rcur < "$_rn" 2>/dev/null || _rcur=''
+  _rcur=''
+  IFS= read -r _rcur < "$_rn" 2>/dev/null || true
   _rcur=${_rcur%%$'\r'*}
   [ "$_rcur" = "$_rorig" ] && return 0
   printf '%s\n' "$_rorig" > "$_rn" 2>/dev/null || return 1
@@ -754,27 +772,37 @@ _settings_val_match() {
 
 # 写入/更新 settings.bak（v2.2.5 四列格式：ns:key|orig_state|orig_val|written_val）
 # 首次记录保留真实原状态与原值（包括用户主动固定的 60Hz），后续仅更新 written_val。
+# 系统省电防 60Hz 焊死：刷新率四键判定（勿删）
+is_refresh_setting_key() {
+  case "$1:$2" in
+    system:peak_refresh_rate|system:min_refresh_rate|secure:user_refresh_rate|secure:miui_refresh_rate)
+      return 0 ;;
+  esac
+  return 1
+}
+
 settings_bak_record() {
   _sbr_ns=$1; _sbr_k=$2; _sbr_w=$3
   _sbr_key="${_sbr_ns}:${_sbr_k}"
   _sbr_prev=''
   [ -f "$SBAK" ] && _sbr_prev=$(awk -F'|' -v p="$_sbr_key" '$1==p {l=$0} END {printf "%s", l}' "$SBAK" 2>/dev/null)
-  # v2.3.1：系统省电模式强制 60 期间，禁止把 60 首次记成「用户原值」（防脏备份）。
-  # 已有备份仍允许更新 written 归属列，保持原值不动。
-  if [ -z "$_sbr_prev" ] && is_refresh_settings_key "$_sbr_key" && sys_saver_on; then
-    log warn "系统省电模式中，跳过刷新率键备份与写入: $_sbr_key"
+  # 系统省电防 60Hz 焊死（环节3，勿删）：省电期间禁止首次记录刷新率四键备份，避免把 PowerKeeper 强制的 60 误记为用户原值；已有备份仅允许更新 written 列
+  if [ -z "$_sbr_prev" ] && is_refresh_setting_key "$_sbr_ns" "$_sbr_k" && sys_powersave_on; then
+    log warn "系统省电期拒绝首次记录刷新率原值: $_sbr_key"
     return 1
   fi
   if [ -n "$_sbr_prev" ]; then
-    _sbr_rest=${_sbr_prev#*|}
-    case "$_sbr_rest" in
-      *'|'*'|'*)
-        _sbr_ost=${_sbr_rest%%|*}
-        _sbr_r2=${_sbr_rest#*|}
-        _sbr_oval=${_sbr_r2%%|*}
+    # v2.3.4：mksh 中未加引号的 ${var#*|} 会将 | 视为模式分支导致拆分失效，改用 IFS='|' read 精确拆列
+    case "$_sbr_prev" in
+      *'|'*'|'*'|'*)
+        _sbr_k_tmp=''; _sbr_ost=''; _sbr_oval=''; _sbr_w_old=''
+        IFS='|' read -r _sbr_k_tmp _sbr_ost _sbr_oval _sbr_w_old <<EOF_SBR
+$_sbr_prev
+EOF_SBR
         ;;
       *)
         # 兼容旧版 2 列格式 key|orig
+        _sbr_rest=${_sbr_prev#*'|'}
         if [ "$_sbr_rest" = "null" ] || [ -z "$_sbr_rest" ]; then
           _sbr_ost='missing'; _sbr_oval=''
         else
@@ -834,43 +862,29 @@ getg() {
   fast_settings get "$1" "$2" 2>/dev/null | head -n 1
 }
 
-# ---- v2.3.1：系统省电模式感知 ----
-# 系统省电模式（HyperOS/MIUI/AOSP）会把刷新率强制成 60；此期间模块写入刷新率键
-# 会把 60 脏值备份成「用户原值」，省电退出后还原把 60 焊死（回不去高刷）。
-# 规则：省电期间对刷新率键不备份、不写入、不还原；退出沿按省电前快照自动恢复。
-sys_saver_on() {
-  _sv=$(fast_settings get global low_power 2>/dev/null | head -n 1 | tr -d '\r')
-  case "$_sv" in 1|true|on) return 0 ;; esac
-  for _svp in sys.power_save persist.sys.power_save sys.power_super_save persist.sys.power_super_save; do
-    case "$(getprop "$_svp" 2>/dev/null)" in 1|true|on) return 0 ;; esac
-  done
-  return 1
-}
-
-is_refresh_settings_key() {
-  case "$1" in
-    system:peak_refresh_rate|system:min_refresh_rate|secure:user_refresh_rate|secure:miui_refresh_rate) return 0 ;;
-  esac
-  return 1
-}
-
 # v2.2.5：按 settings.bak 逐项精确还原并回读核对；仅恢复仍由模块持有的值；失败保留快照不删除
 restore_setting_key() {
   _ns=$1; _k=$2; _key="${_ns}:${_k}"
   [ -f "$SBAK" ] || return 0
   _line=$(awk -F'|' -v p="$_key" '$1==p {l=$0} END {printf "%s", l}' "$SBAK" 2>/dev/null)
   [ -n "$_line" ] || return 0
-  _rest=${_line#*|}
-  _has_w=0; _wval=''
-  case "$_rest" in
-    *'|'*'|'*)
-      _ost=${_rest%%|*}
-      _r2=${_rest#*|}
-      _oval=${_r2%%|*}
-      _wval=${_r2#*|}
+  # 系统省电防 60Hz 焊死（环节3/4，勿删）：省电期间暂缓还原刷新率四键并保留快照
+  if is_refresh_setting_key "$_ns" "$_k" && sys_powersave_on; then
+    log warn "系统省电期暂缓还原刷新率键 $_key（保留快照）"
+    return 1
+  fi
+  # v2.3.4：mksh 中未加引号的 ${var#*|} 会导致 _wval 变成整行而误判外部修改，改用 IFS='|' read 精确拆列
+  _has_w=0; _ost=''; _oval=''; _wval=''
+  case "$_line" in
+    *'|'*'|'*'|'*)
+      _rsk_k_tmp=''
+      IFS='|' read -r _rsk_k_tmp _ost _oval _wval <<EOF_RSK
+$_line
+EOF_RSK
       _has_w=1
       ;;
     *)
+      _rest=${_line#*'|'}
       if [ "$_rest" = "null" ] || [ -z "$_rest" ]; then
         _ost='missing'; _oval=''
       else
@@ -880,11 +894,6 @@ restore_setting_key() {
   esac
   if ! settings_probe_key "$_ns" "$_k"; then
     log warn "settings 服务不可用，暂缓还原 $_key（保留快照）"
-    return 1
-  fi
-  # v2.3.1：系统省电模式期间暂缓还原刷新率键（省电正强制 60，此刻还原=交脏值/打架）
-  if is_refresh_settings_key "$_key" && sys_saver_on; then
-    log warn "系统省电模式中，暂缓还原 $_key（保留快照）"
     return 1
   fi
   # 已处于原始状态：无需重复写入，直接清理该键快照
@@ -926,118 +935,6 @@ restore_setting_key() {
   fi
   log warn "settings 还原回读不符: $_key 期望=${_ost}:${_oval} 实读=${_SP_STATE}:${_SP_VAL}（保留快照）"
   return 1
-}
-
-# ---- v2.3.1：系统省电模式切换沿监控（防 60 焊死 + 退出自动恢复） ----
-SAVER_MARK=$RUNDIR/saver.on
-SAVER_SNAP=$RUNDIR/refresh.pre_saver
-
-_saver_snap_key() {
-  # $1=ns:key；写入快照行 ns:key=value（value 为 - 表示当时键缺失）
-  _ssk_k=$1
-  _ssk_ns=${_ssk_k%%:*}; _ssk_key=${_ssk_k#*:}
-  if settings_probe_key "$_ssk_ns" "$_ssk_key" 2>/dev/null; then
-    case "$_SP_STATE" in
-      missing|empty) _ssk_v='-' ;;
-      *) _ssk_v=$_SP_VAL ;;
-    esac
-  else
-    _ssk_v='-'
-  fi
-  printf '%s=%s\n' "$_ssk_k" "$_ssk_v"
-}
-
-# 省电关闭期间滚动记录「真实用户刷新率」；卡在 60 的值不入快照（避免把卡死值当原值）
-saver_snapshot_refresh() {
-  _ssr_now=$(_saver_snap_key secure:user_refresh_rate)
-  _ssr_now="$_ssr_now
-$(_saver_snap_key secure:miui_refresh_rate)
-$(_saver_snap_key system:peak_refresh_rate)
-$(_saver_snap_key system:min_refresh_rate)"
-  # 四键全是 60/缺失视作可疑（疑似卡死或省电残留），保留旧快照不覆盖
-  _ssr_high=0
-  for _ssr_l in $_ssr_now; do
-    case "$_ssr_l" in
-      *=*)
-        case "${_ssr_l#*=}" in
-          60|60.0|-|'') ;;
-          *) _ssr_high=1 ;;
-        esac
-        ;;
-    esac
-  done
-  [ "$_ssr_high" = "1" ] || return 0
-  printf '%s\n' "$_ssr_now" > "$SAVER_SNAP" 2>/dev/null || true
-}
-
-# 省电退出沿：若仍卡在 60，按省电前快照恢复（或回退 GAME_REFRESH_HZ），并清理脏备份
-saver_recover_refresh() {
-  _sr_cur=$(fast_settings get secure user_refresh_rate 2>/dev/null | head -n 1 | tr -d '\r')
-  _sr_cur=${_sr_cur%%.*}
-  _sr_peak=$(fast_settings get system peak_refresh_rate 2>/dev/null | head -n 1 | tr -d '\r')
-  _sr_peak=${_sr_peak%%.*}
-  # 仅当「user=60 且 peak<=60」的省电强制特征才介入；用户主动 60（peak 仍 120）不打扰
-  [ "$_sr_cur" = "60" ] || { rm -f "$SAVER_SNAP" 2>/dev/null; return 0; }
-  case "$_sr_peak" in 60|60.0|-|'') ;; *) rm -f "$SAVER_SNAP" 2>/dev/null; return 0 ;; esac
-
-  _sr_src=''
-  [ -f "$SAVER_SNAP" ] && _sr_src=$(cat "$SAVER_SNAP" 2>/dev/null)
-  if [ -z "$_sr_src" ]; then
-    _sr_hz=$(num "$(cfg_get GAME_REFRESH_HZ 120)")
-    [ "$_sr_hz" -ge 60 ] && [ "$_sr_hz" -le 165 ] || _sr_hz=120
-    _sr_src="secure:user_refresh_rate=$_sr_hz
-secure:miui_refresh_rate=$_sr_hz
-system:peak_refresh_rate=$_sr_hz
-system:min_refresh_rate=-"
-    log warn "无省电前快照，按 GAME_REFRESH_HZ=$_sr_hz 恢复卡死的 60Hz"
-  else
-    log set "系统省电退出，按省电前快照恢复刷新率"
-  fi
-
-  printf '%s\n' "$_sr_src" | while IFS= read -r _sr_line; do
-    case "$_sr_line" in
-      *=*)
-        _sr_k=${_sr_line%%=*}; _sr_v=${_sr_line#*=}
-        _sr_ns=${_sr_k%%:*}; _sr_key=${_sr_k#*:}
-        # 清掉该键全部备份（含省电期记下的脏 orig），防止后续还原再写 60
-        _settings_bak_remove "$_sr_k" 2>/dev/null
-        if [ "$_sr_v" = "-" ]; then
-          fast_settings delete "$_sr_ns" "$_sr_key" >/dev/null 2>&1 || true
-        else
-          fast_settings put "$_sr_ns" "$_sr_key" "$_sr_v" >/dev/null 2>&1 || true
-        fi
-        ;;
-    esac
-  done
-  # 释放可能残留的 SF 1035 模式锁（曾把屏幕钉在 60Hz 模式）
-  if [ -f "$RUNDIR/sf.locked" ]; then
-    service call SurfaceFlinger 1035 i32 -1 >/dev/null 2>&1 || true
-    rm -f "$RUNDIR/sf.locked" 2>/dev/null
-  fi
-  rm -f "$SAVER_SNAP" "$SAVER_MARK" 2>/dev/null
-  return 0
-}
-
-# 每 tick 调用：跟踪系统省电模式 on/off 沿
-saver_watch() {
-  if sys_saver_on; then
-    if [ ! -f "$SAVER_MARK" ]; then
-      printf '1\n' > "$SAVER_MARK" 2>/dev/null
-      log info "系统省电模式开启：暂停刷新率写入/备份，让位不硬顶"
-      # 释放 SF 模式锁（省电期与系统强制 60 打架没意义）；settings 还原暂缓由守卫处理
-      if [ -f "$RUNDIR/sf.locked" ]; then
-        service call SurfaceFlinger 1035 i32 -1 >/dev/null 2>&1 || true
-        rm -f "$RUNDIR/sf.locked" 2>/dev/null
-      fi
-    fi
-  else
-    if [ -f "$SAVER_MARK" ]; then
-      rm -f "$SAVER_MARK" 2>/dev/null
-      saver_recover_refresh
-    else
-      saver_snapshot_refresh
-    fi
-  fi
 }
 
 # v2.2.5：Joyose AppOps 精确读取与归属还原（绝不盲目写 allow 覆盖用户原设置）
@@ -1159,7 +1056,126 @@ _restore_add_fail() {
   fi
 }
 
+# 系统省电模式守卫：检测 Android low_power 或 HyperOS 省电/超级省电开关
+sys_powersave_on() {
+  _sp_lp=$(fast_settings get global low_power 2>/dev/null | head -n 1 | tr -d '\r ')
+  [ "$_sp_lp" = "1" ] && return 0
+  _sp_mi=$(fast_settings get system POWER_SAVE_MODE_OPEN 2>/dev/null | head -n 1 | tr -d '\r ')
+  [ "$_sp_mi" = "1" ] && return 0
+  _sp_su=$(fast_settings get system power_supersave_mode_open 2>/dev/null | head -n 1 | tr -d '\r ')
+  [ "$_sp_su" = "1" ] && return 0
+  return 1
+}
+
+# 系统省电防 60Hz 焊死（环节4，勿删）：滚动记录省电前用户高刷快照 + 退出省电沿自动恢复被强制焊死的 60Hz
+saver_guard_tick() {
+  _sg_active="$RUNDIR/saver.active"
+  _sg_snap="$RUNDIR/saver.pre_hz"
+  if sys_powersave_on; then
+    printf '1\n' > "$_sg_active" 2>/dev/null
+    if [ -f "$RUNDIR/sf.locked" ]; then
+      service call SurfaceFlinger 1035 i32 -1 >/dev/null 2>&1 && rm -f "$RUNDIR/sf.locked" 2>/dev/null
+    fi
+    return 0
+  fi
+
+  # 退出系统省电沿：检查是否被 PowerKeeper 强制焊死在 60Hz（user=60 且 peak<=60/null/空）
+  # 注意：若用户主动在系统设置里选了 60Hz，peak_refresh_rate 通常仍为 120，此处不打扰
+  if [ -f "$_sg_active" ]; then
+    _cur_u=$(fast_settings get secure user_refresh_rate 2>/dev/null | head -n 1 | tr -d '\r ')
+    _cur_p=$(fast_settings get system peak_refresh_rate 2>/dev/null | head -n 1 | tr -d '\r ')
+    _cur_u_i=${_cur_u%%.*}
+    _cur_p_i=${_cur_p%%.*}
+    _forced_60=0
+    if [ "$_cur_u_i" = "60" ]; then
+      case "$_cur_p_i" in
+        ''|null|NULL) _forced_60=1 ;;
+        *[!0-9]*) ;;
+        *) [ "$_cur_p_i" -le 60 ] && _forced_60=1 ;;
+      esac
+    fi
+    if [ "$_forced_60" = "1" ]; then
+      _rec_hz=''
+      if [ -r "$_sg_snap" ]; then
+        _rec_hz=$(head -n 1 "$_sg_snap" 2>/dev/null | cut -d'|' -f1 | tr -d '\r ')
+        case "$_rec_hz" in
+          ''|*[!0-9]*) _rec_hz='' ;;
+          *) [ "$_rec_hz" -le 60 ] || [ "$_rec_hz" -gt 165 ] && _rec_hz='' ;;
+        esac
+      fi
+      if [ -z "$_rec_hz" ]; then
+        _rec_hz=$(num "$(cfg_get GAME_REFRESH_HZ 120)")
+        [ "$_rec_hz" -le 60 ] && _rec_hz=120
+        [ "$_rec_hz" -gt 165 ] && _rec_hz=120
+      fi
+      if [ -f "$RUNDIR/sf.locked" ]; then
+        service call SurfaceFlinger 1035 i32 -1 >/dev/null 2>&1 && rm -f "$RUNDIR/sf.locked" 2>/dev/null
+      fi
+      _rec_ok=1
+      fast_settings put secure user_refresh_rate "$_rec_hz" >/dev/null 2>&1 || _rec_ok=0
+      fast_settings put secure miui_refresh_rate "$_rec_hz" >/dev/null 2>&1 || _rec_ok=0
+      fast_settings put system peak_refresh_rate "$_rec_hz" >/dev/null 2>&1 || _rec_ok=0
+      fast_settings delete system min_refresh_rate >/dev/null 2>&1 || true
+      if [ "$_rec_ok" = "1" ]; then
+        _settings_bak_remove "secure:user_refresh_rate" >/dev/null 2>&1 || true
+        _settings_bak_remove "secure:miui_refresh_rate" >/dev/null 2>&1 || true
+        _settings_bak_remove "system:peak_refresh_rate" >/dev/null 2>&1 || true
+        _settings_bak_remove "system:min_refresh_rate" >/dev/null 2>&1 || true
+        rm -f "$RUNDIR/refresh.stamp" "$RUNDIR/gamefps.stamp" "$_sg_snap" "$_sg_active" 2>/dev/null
+        log set "退出系统省电，检测到 60Hz 强制残留，已自动恢复高刷 ${_rec_hz}Hz"
+      else
+        log warn "退出系统省电自动恢复高刷失败，保留 saver.active 待下周期重试"
+      fi
+    else
+      rm -f "$_sg_active" 2>/dev/null
+    fi
+    return 0
+  fi
+
+  # 非省电态且当前未处于模块主动降刷时，滚动记录用户真实高刷快照（>60Hz）
+  _rf_prev=$(head -n 1 "$RUNDIR/refresh.stamp" 2>/dev/null | tr -d '\r ')
+  if [ "$_rf_prev" != "powersave" ]; then
+    _snap_u=$(fast_settings get secure user_refresh_rate 2>/dev/null | head -n 1 | tr -d '\r ')
+    _snap_u_i=${_snap_u%%.*}
+    case "$_snap_u_i" in
+      ''|*[!0-9]*) ;;
+      *)
+        if [ "$_snap_u_i" -gt 60 ] && [ "$_snap_u_i" -le 165 ]; then
+          _snap_p=$(fast_settings get system peak_refresh_rate 2>/dev/null | head -n 1 | tr -d '\r ')
+          printf '%s|%s\n' "$_snap_u_i" "${_snap_p%%.*}" > "$_sg_snap" 2>/dev/null
+        fi
+        ;;
+    esac
+  fi
+  return 0
+}
+
+# 统一旁路供电 & 恒温快充安全还原（供 daemon-stop / 停用升级 / restore_all 共用，防残留断充）
+bypass_and_fastchg_restore() {
+  if [ -f "$RUNDIR/fast_chg.active" ]; then
+    _fc_node=/sys/class/thermal/thermal_message/sconfig
+    if [ -w "$_fc_node" ]; then
+      _fc_orig=$(node_orig "$_fc_node" 2>/dev/null)
+      case "$_fc_orig" in ''|*[!0-9-]*) _fc_orig=0 ;; esac
+      printf '%s\n' "$_fc_orig" > "$_fc_node" 2>/dev/null || true
+    fi
+    rm -f "$RUNDIR/fast_chg.active" 2>/dev/null
+  fi
+  if [ -f "$RUNDIR/bypass_chg.active" ]; then
+    for _bn in       /sys/class/power_supply/battery/input_suspend       /sys/class/power_supply/battery/charge_disable       /sys/class/power_supply/battery/charging_enabled       /sys/class/power_supply/battery/battery_charging_enabled; do
+      [ -w "$_bn" ] || continue
+      case "$_bn" in
+        *charging_enabled) printf '1\n' > "$_bn" 2>/dev/null || true ;;
+        *) printf '0\n' > "$_bn" 2>/dev/null || true ;;
+      esac
+    done
+    restore_setting_key system bypass_charging >/dev/null 2>&1 || true
+    rm -f "$RUNDIR/bypass_chg.active" 2>/dev/null
+  fi
+}
+
 restore_all() {
+  bypass_and_fastchg_restore
   # v2.3.0-fix：修复 CPU 释放后无归属死锁、GPU/只写节点误落通用分支盲写、逐行保留失败快照与精准失败摘要
   _restore_pending=0
   _RESTORE_FAIL_SUMMARY=''
@@ -1209,6 +1225,10 @@ restore_all() {
     : > "$_bak_keep" 2>/dev/null
     while IFS='|' read -r n v; do
       [ -n "$n" ] && [ -f "$n" ] || continue
+      if ! node_allowed "$n"; then
+        warn_always "跳过白名单外备份节点: $n"
+        continue
+      fi
       case "$n" in
         /proc/ppm/policy/hard_userlimit_*|/proc/gpufreqv2/*|/proc/gpufreq/*)
           # 已由 ppm_restore / gpu.sh restore 专门处理，绝不把只写/调试节点当作普通节点写回

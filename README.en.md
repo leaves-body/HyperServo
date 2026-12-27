@@ -1,9 +1,9 @@
 <div align="center">
-  <img src="assets/logo.svg" width="132" alt="K70U SmartGov" />
+  <img src="assets/logo.svg" width="132" alt="HyperServo" />
 
-  <h1>K70U SmartGov</h1>
+  <h1>HyperServo</h1>
 
-  <p><b>Smart Governor for Redmi K70 Ultra</b><br />
+  <p><b>HyperServo for Redmi K70 Ultra</b><br />
   Adaptive scene-aware tuning module for the Redmi K70 Ultra (rothko)</p>
 
   <p>
@@ -21,7 +21,7 @@
 
 ## About
 
-**K70U SmartGov** is a scene-aware tuning module built specifically for the
+**HyperServo** is a scene-aware tuning module built specifically for the
 **Redmi K70 Ultra / Xiaomi 14T Pro** (codename `rothko`, Dimensity 9300+,
 HyperOS). Works with Magisk / KernelSU / APatch. Every parameter it touches
 can be fully restored.
@@ -36,7 +36,7 @@ with temporary root.
 > Independently developed and tuned on a real K70 Ultra.
 > **Other devices are not guaranteed to work. Back up before flashing.**
 
-## Why SmartGov
+## Why HyperServo
 
 | Feature | Description |
 |---|---|
@@ -45,7 +45,7 @@ with temporary root.
 | **Battery + smoothness** | Light-load power saving, instant ramp-up in the foreground, full power in games |
 | **Deep thermal control** | Separate CPU / battery temperature sensing to avoid false throttling; charging thermal guard (46°C) protects the battery |
 | **Smart GPU capping** | 45% cap in Powersave, 85% in Balanced, full speed in Performance; MTK GED backend supported |
-| **WebUI + Manager app** | The module WebUI is a lightweight status/emergency entry; full telemetry, settings and diagnostics live in the SmartGov Manager app |
+| **WebUI + Manager app** | The module WebUI is a lightweight status/emergency entry; full telemetry, settings and diagnostics live in the HyperServo Manager app |
 | **Safe & reversible** | Full backup/restore of every node, auto-rollback after repeated boot failures, device guard against wrong-device flashing, no partition writes |
 
 ## How it works
@@ -58,23 +58,23 @@ with temporary root.
    uclamp, GPU frequency and background cpuset groups, written only to
    whitelisted kernel nodes with path validation.
 3. **Cooperation with stock thermal control** — "tighten only, never loosen":
-   when the OEM thermal daemon caps frequencies, SmartGov yields instead of
-   fighting it; releasing a limit only removes SmartGov's own restriction.
+   when the OEM thermal daemon caps frequencies, HyperServo yields instead of
+   fighting it; releasing a limit only removes HyperServo's own restriction.
 4. **Fully reversible** — every node is backed up before writing (PPM
-   supported in three node formats); `restore` only undoes SmartGov's own
+   supported in three node formats); `restore` only undoes HyperServo's own
    changes and never touches stock settings.
 
 ## Download
 
-- **Module**: [K70U-SmartGov-module.zip](https://github.com/leaves-body/K70U-SmartGov/releases/latest/download/K70U-SmartGov-module.zip) — direct link, always points to the latest release
-- **Manager app**: [SmartGov-Manager-app.apk](https://github.com/leaves-body/K70U-SmartGov/releases/latest/download/SmartGov-Manager-app.apk) — direct link, Android 8.0+
+- **Module**: [HyperServo-module.zip](https://github.com/leaves-body/K70U-SmartGov/releases/latest/download/HyperServo-module.zip) — direct link, always points to the latest release
+- **Manager app**: [HyperServo-Manager-app.apk](https://github.com/leaves-body/K70U-SmartGov/releases/latest/download/HyperServo-Manager-app.apk) — direct link, Android 8.0+
 
 ## Install
 
 1. Download the latest module ZIP from the links above (or the [Releases page](https://github.com/leaves-body/K70U-SmartGov/releases))
 2. Open Magisk / KernelSU / APatch → Modules → Install from storage, pick the ZIP
 3. Reboot — **no configuration needed**, the module starts working automatically
-4. Open the WebUI from your module manager for status and emergency actions; use the SmartGov Manager app for full settings
+4. Open the WebUI from your module manager for status and emergency actions; use the HyperServo Manager app for full settings
 
 > Upgrading: just flash the new ZIP over the old one; existing config is kept
 > and migrated. Disabling/uninstalling restores everything with no leftovers.

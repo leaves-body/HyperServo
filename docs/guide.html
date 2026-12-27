@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>使用教程 — K70U SmartGov</title>
+<title>使用教程 — HyperServo</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="style.css?v=7">
 </head>
@@ -13,7 +13,7 @@
   <nav class="nav">
     <a class="brand" href="index.html">
       <span class="brand-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
-      SmartGov <small>v2.3.1</small>
+      HyperServo <small>v2.3.4</small>
     </a>
     <div class="nav-links"><a href="index.html">首页</a><a href="guide.html" class="act">使用教程</a><a href="changelog.html">更新日志</a><a href="faq.html">常见问题</a></div>
     <button class="icon-btn" id="bTheme" title="切换深浅色" aria-label="切换主题">
@@ -27,7 +27,7 @@
 
 <section class="card steps-card">
   <div class="step"><span class="step-n">1</span><div><h3>刷入调度模块</h3><p>在 KernelSU / Magisk / APatch 中选择模块 ZIP 刷入并重启。若是临时 Root，覆盖刷入后会自动清理旧守护并立即拉起生效（也可执行 <code>ctl.sh enable</code>）。</p></div></div>
-  <div class="step"><span class="step-n">2</span><div><h3>安装控制 App</h3><p>安装 SmartGov Manager，按首次启动引导授予 Root 权限，即可在主页与调试页实时查看三簇频率、温度、功耗并切换档位。</p></div></div>
+  <div class="step"><span class="step-n">2</span><div><h3>安装控制 App</h3><p>安装 HyperServo Manager，按首次启动引导授予 Root 权限，即可在主页与调试页实时查看三簇频率、温度、功耗并切换档位。</p></div></div>
   <div class="step"><span class="step-n">3</span><div><h3>可选启用 FgHook</h3><p>在 LSPosed 中勾选 <code>com.k70u.smartgov</code> 并启用「系统框架（android）」作用域，开启零 dumpsys 毫秒级游戏识别。</p></div></div>
   <div class="step"><span class="step-n">4</span><div><h3>按需自定义规则</h3><p>默认 <code>auto</code> 档已调优；可在 App「调试」页为特定游戏或应用单独指定性能 / 省电策略。</p></div></div>
 </section>
@@ -57,7 +57,7 @@
     <span>访问量 <b id="ftPv">—</b></span>
   </div>
   <div class="ft-row">
-    <div>K70U SmartGov · 专为 Redmi K70 至尊版打造 · 原作者 酷安@神策ovo</div>
+    <div>HyperServo · 专为 Redmi K70 至尊版打造 · 原作者 酷安@神策ovo</div>
     <div class="ft-links">
       <a href="https://github.com/leaves-body/K70U-SmartGov" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/leaves-body/K70U-SmartGov/releases" target="_blank" rel="noopener">Releases</a>
@@ -67,7 +67,7 @@
 </footer>
 <div class="toast" id="toast"></div>
 </main>
-<script src="common.js?v=7"></script>
+<script src="common.js?v=8"></script>
 <script>
 var CMDS = [
   ['查看完整状态', 'ctl.sh status', "su -c 'sh /data/adb/modules/k70u_smartgov/bin/ctl.sh status'"],

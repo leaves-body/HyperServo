@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>更新日志 — K70U SmartGov</title>
+<title>更新日志 — HyperServo</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="style.css?v=7">
 </head>
@@ -13,7 +13,7 @@
   <nav class="nav">
     <a class="brand" href="index.html">
       <span class="brand-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
-      SmartGov <small>v2.3.1</small>
+      HyperServo <small>v2.3.4</small>
     </a>
     <div class="nav-links"><a href="index.html">首页</a><a href="guide.html">使用教程</a><a href="changelog.html" class="act">更新日志</a><a href="faq.html">常见问题</a></div>
     <button class="icon-btn" id="bTheme" title="切换深浅色" aria-label="切换主题">
@@ -23,9 +23,12 @@
   <div class="mob-nav"><a href="index.html">首页</a><a href="guide.html">使用教程</a><a href="changelog.html" class="act">更新日志</a><a href="faq.html">常见问题</a></div>
 </div>
 <main class="wrap">
-<div class="page-hd"><h1>更新日志</h1><p>模块与 SmartGov Manager 管理器版本演进记录</p></div>
+<div class="page-hd"><h1>更新日志</h1><p>模块与 HyperServo Manager 管理器版本演进记录</p></div>
 <section class="log-list">
-  <div class="log-item"><div class="log-ver latest">v2.3.1</div><div class="log-body"><h3>小蝶桌宠 · 恢复与卸载加固 · 配套 Manager v1.3.1</h3><p><b>恢复与卸载</b>：恢复失败输出精准摘要（如实标注未还原节点，不误报「全部还原成功」）；节点只写不盲写（路径校验 + 写后回读）；<code>uninstall</code> 跳过内核节点、只清模块自身键，绝不碰系统设置。<b>配套 Manager v1.3.1</b>：像素风小蝶桌宠上线（待机 / 挥手 / 跳跃 / 坐 / 趴 / 睡 / 比心 / 工作 8 动作，hero / dock / float 三模式，可拖拽、夜间模式）；桥接安全加固补全（启动环境探针白名单修正、FgHook 亮屏 60s 心跳保活、<code>openRootManager</code> 白名单拉起 Root 管理器、外链 http/https 校验、全部 JS 桥接 <code>isTrustedPage</code> 校验、Android 8/9 备份导出回退应用专属目录）。</p></div></div>
+  <div class="log-item"><div class="log-ver latest">v2.3.4</div><div class="log-body"><h3>守护竞态修复 · 节点读取加固 · 更名 HyperServo · 配套 Manager v1.3.4</h3><p><b>守护与节点</b>：修复守护重启竞态（清理死进程残留 <code>scened.lock</code>、旧守护卡死复核强杀、等待窗口加长）；节点读取加固（<code>read</code> 失败 <code>head -n 1</code> 兜底，只写节点空读判定 <code>writeonly</code> 如实返回）。<b>品牌</b>：产品更名为 <b>HyperServo</b>（原 K70U SmartGov），包名与模块 id 保持不变、覆盖升级无缝。<b>配套 Manager v1.3.4</b>：移动端触控优化 + reload 命令串行队列 <code>enqueueReloadExec</code> 防并发竞态。</p></div></div>
+  <div class="log-item"><div class="log-ver">v2.3.3</div><div class="log-body"><h3>系统省电防焊死守卫补齐 · FgHook dual-hook · 配套 Manager v1.3.3</h3><p><b>省电守卫</b>：补齐防 60 焊死四环节——<code>sys_powersave_on</code> 三探针（低电量 + HyperOS 省电 + 超级省电）、ctl 写入让位（apply_refresh / perf_fence）、防脏备份 <code>is_refresh_setting_key</code>、<code>saver_guard_tick</code> 退出沿自动恢复（失败重试保留 <code>saver.active</code>）。<b>配套 Manager v1.3.3</b>：FgHook dual-hook（setState + setResumedActivity 双挂）；备份导出回退与版本兜底修复。</p></div></div>
+  <div class="log-item"><div class="log-ver">v2.3.2</div><div class="log-body"><h3>省电防焊死守卫回归 · powersave 快照完善 · 配套 Manager v1.3.2</h3><p>补回系统省电防 60 焊死守卫（省电感知 / 防脏备份 / 还原暂缓 / 退出沿恢复 / <code>perf_fence</code> 让位）；powersave 档完整快照与恢复四项刷新率 + 解 SF 锁；温控 45°C 即时回差；分应用锁步长优化。配套 Manager v1.3.2：PNG 多密度图标、启动屏、相册选择器；FgHook 亮屏心跳改用 <code>PowerManager.isInteractive</code>；Android 8/9 备份导出回退应用专属目录。</p></div></div>
+  <div class="log-item"><div class="log-ver">v2.3.1</div><div class="log-body"><h3>小蝶桌宠 · 恢复与卸载加固 · 配套 Manager v1.3.1</h3><p><b>恢复与卸载</b>：恢复失败输出精准摘要（如实标注未还原节点，不误报「全部还原成功」）；节点只写不盲写（路径校验 + 写后回读）；<code>uninstall</code> 跳过内核节点、只清模块自身键，绝不碰系统设置。<b>配套 Manager v1.3.1</b>：像素风小蝶桌宠上线（待机 / 挥手 / 跳跃 / 坐 / 趴 / 睡 / 比心 / 工作 8 动作，hero / dock / float 三模式，可拖拽、夜间模式）；桥接安全加固补全（启动环境探针白名单修正、FgHook 亮屏 60s 心跳保活、<code>openRootManager</code> 白名单拉起 Root 管理器、外链 http/https 校验、全部 JS 桥接 <code>isTrustedPage</code> 校验、Android 8/9 备份导出回退应用专属目录）。</p></div></div>
   <div class="log-item"><div class="log-ver">v2.3.0</div><div class="log-body"><h3>恢复链、机型守卫、状态机与调校修复合集 · 配套 Manager v1.3.0</h3><p><b>恢复与守卫</b>：CPU/GPU 释放写回原值、不再越原厂上限；恢复链保留现场（4 列 <code>settings.bak</code> 精确还原、失败不删快照）；移除 Joyose 盲写、按归属还原；机型守卫全链路落实（非 rothko 只装文件不生效）；Bootloop 保护加固；不再反复覆盖用户配置。<b>状态机与 API</b>：<code>settings</code> 备份/恢复闭环（区分缺失/空值/null）；刷新率还原不破坏固定 60Hz；Joyose AppOps 真实备份；温度传感器有效性校验与保守降级；节点写入统一回读；CPU 三簇严格拓扑校验；<code>setbatch_reload</code> 退出码约定（2/3/4，APPLY_ERR 如实提示「已保存未回滚」）；<code>SMARTGOV_API_VERSION=2</code> 显式契约。<b>调校与体验</b>：<code>REFRESH_LOCK_SCOPE</code> 刷新率锁作用范围可选；省电档 CPU 封顶 45/50/80、GPU 省电档 45%；游戏稳帧门 41→46°C；退出分应用 60Hz 锁 ≤3 秒恢复；孤儿低刷键清理收窄到接管键；60Hz 重申仅在 &gt;60Hz 时触发；温控映射补全（<code>chgheat_unknown</code> / <code>game_heat</code> / <code>sensor_unknown</code> 等）。<b>配套 Manager v1.3.0</b>：门禁页一键打开 Root 管理器；APPLY_ERR 相位提示；GPU 临时封顶待应用标记；温控状态映射补全；FgHook 亮屏心跳；停用判定补齐；桥接安全加固。</p></div></div>
   <div class="log-item"><div class="log-ver">v2.2.2</div><div class="log-body"><h3>HyperOS 增强联动 · ZRAM 调校 · 守护与开机显示补齐</h3><p>新增开发者模式 HyperOS 增强联动：游戏旁路供电、充电上限保护 80/85/90/95%、性能档 <code>speed_mode</code> 与关闭智能动态刷新率、天玑 9300 DDR 总线地板、待机内核追踪与日志降噪，关闭或卸载自动还原；新增 ZRAM 调校（swappiness 10–100），原值独立备份，停用/卸载按备份还原并回读校验。守护启动增加 PID/cmdline 确认，自动切档 <code>nofence</code> 仍下发联动，新增 <code>ctl.sh display</code> 补齐 framework 就绪后的刷新率策略与联动；修复 Bootloop 回滚 PPM 原值 -1、节点原值备份精确匹配。配套管理器 v1.2.2：开发者模式温控 / CPU / ZRAM 子开关与一键场景预设、应用名原生读取、更多游戏中文名映射，修复充电上限按钮高亮与更新弹窗滚动。</p></div></div>
   <div class="log-item"><div class="log-ver">v2.1.8</div><div class="log-body"><h3>稳定性修复 · 刷新率交还系统</h3><p>修 restore_all 尚有待恢复节点时误报「全部还原成功」，失败如实返回；restore / disable 状态按实际恢复结果显示，停用即停止调度并保留备份与归属记录；不再误删系统 min_refresh_rate，高刷管理交还系统；守护停止提速并加 PID 校验防误杀。配套 App v0.8.13。</p></div></div>
@@ -55,7 +58,7 @@
     <span>访问量 <b id="ftPv">—</b></span>
   </div>
   <div class="ft-row">
-    <div>K70U SmartGov · 专为 Redmi K70 至尊版打造 · 原作者 酷安@神策ovo</div>
+    <div>HyperServo · 专为 Redmi K70 至尊版打造 · 原作者 酷安@神策ovo</div>
     <div class="ft-links">
       <a href="https://github.com/leaves-body/K70U-SmartGov" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/leaves-body/K70U-SmartGov/releases" target="_blank" rel="noopener">Releases</a>
@@ -65,6 +68,6 @@
 </footer>
 <div class="toast" id="toast"></div>
 </main>
-<script src="common.js?v=7"></script>
+<script src="common.js?v=8"></script>
 </body>
 </html>
