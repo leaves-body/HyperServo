@@ -86,7 +86,7 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
     <button class="btn-primary" id="btnMain">打开 HyperServo 客户端</button>
 
     <div class="links">
-      <button class="link-btn" data-url="https://github.com/leaves-body/K70U-SmartGov/releases">GitHub 下载</button>
+      <button class="link-btn" data-url="https://leaves-body.github.io/K70U-SmartGov/#download">官网下载</button>
       <button class="link-btn" data-url="https://www.coolapk.com/u/31566767">酷安主页</button>
       <button class="link-btn" data-url="https://leaves-body.github.io/K70U-SmartGov/">使用文档</button>
     </div>
@@ -109,7 +109,7 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
 (function () {
   var CTL = 'sh /data/adb/modules/k70u_smartgov/bin/ctl.sh ';
   var PKG = 'com.k70u.smartgov';
-  var REL_URL = 'https://github.com/leaves-body/K70U-SmartGov/releases';
+  var REL_URL = 'https://leaves-body.github.io/K70U-SmartGov/#download';
   var state = { enabled: true, enabledKnown: false, hasApp: false, restoreArm: 0 };
   var toastTimer = null;
 
@@ -232,7 +232,7 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
       stApp.textContent = '未安装';
       stApp.className = 'v warn';
       btnMain.textContent = '下载 HyperServo 客户端';
-      notice.innerHTML = '当前未安装 <b>HyperServo</b> 客户端。请从 GitHub Releases 或酷安下载安装，以使用完整调节、遥测与诊断功能。';
+      notice.innerHTML = '当前未安装 <b>HyperServo</b> 客户端。请从官网或酷安下载安装，以使用完整调节、遥测与诊断功能。';
     }
   }
 
