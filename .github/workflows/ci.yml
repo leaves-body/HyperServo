@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shell syntax check
+        run: |
+          fail=0
+          for f in $(find . -name '*.sh' -not -path './.git/*'); do
+            sh -n "$f" || fail=1
+          done
+          exit $fail
+
+      - name: ShellCheck (report only)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          shellcheck -s sh -S warning $(find . -name '*.sh' -not -path './.git/*') || true
+
+      - name: Repo checks
+        run: sh tests/run.sh
+
+      - name: Package check
+        run: |
+          zip -r module.zip . -x '.git/*' 'tests/*' '.github/*' 'docs/*' 'module.zip' > /dev/null
+          unzip -l module.zip | grep -q 'module.prop'
+          unzip -l module.zip | grep -q 'customize.sh'
+          echo "package structure OK"
