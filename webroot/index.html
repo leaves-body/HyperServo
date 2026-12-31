@@ -67,10 +67,10 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
         <div class="logo">S</div>
         <div>
           <h1>HyperServo</h1>
-          <p>MT6989 调度模块 · WebUI 引导页</p>
+          <p>Xiaomi / HyperOS 调度模块 · WebUI 引导页</p>
         </div>
       </div>
-      <span class="pill" id="verPill">v2.3.4</span>
+      <span class="pill" id="verPill">v3.0.0</span>
     </div>
 
     <div class="stats">
@@ -86,9 +86,9 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
     <button class="btn-primary" id="btnMain">打开 HyperServo 客户端</button>
 
     <div class="links">
-      <button class="link-btn" data-url="https://leaves-body.github.io/K70U-SmartGov/#download">官网下载</button>
+      <button class="link-btn" data-url="https://github.com/leaves-body/HyperServo/releases">GitHub 下载</button>
       <button class="link-btn" data-url="https://www.coolapk.com/u/31566767">酷安主页</button>
-      <button class="link-btn" data-url="https://leaves-body.github.io/K70U-SmartGov/">使用文档</button>
+      <button class="link-btn" data-url="https://leaves-body.github.io/HyperServo/">使用文档</button>
     </div>
   </div>
 
@@ -107,9 +107,9 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
 
 <script>
 (function () {
-  var CTL = 'sh /data/adb/modules/k70u_smartgov/bin/ctl.sh ';
-  var PKG = 'com.k70u.smartgov';
-  var REL_URL = 'https://leaves-body.github.io/K70U-SmartGov/#download';
+  var CTL = 'sh /data/adb/modules/hyperservo/bin/ctl.sh ';
+  var PKG = 'com.hyperservo.app';
+  var REL_URL = 'https://github.com/leaves-body/HyperServo/releases';
   var state = { enabled: true, enabledKnown: false, hasApp: false, restoreArm: 0 };
   var toastTimer = null;
 
@@ -193,6 +193,7 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
   }
 
   function openLink(url) {
+    if (!/^https?:\/\//i.test(String(url || ''))) return;
     exec('am start -a android.intent.action.VIEW -d "' + url + '"').then(function (r) {
       if (r.code !== 0) {
         try { window.open(url, '_blank'); } catch (e) {}
@@ -232,7 +233,7 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
       stApp.textContent = '未安装';
       stApp.className = 'v warn';
       btnMain.textContent = '下载 HyperServo 客户端';
-      notice.innerHTML = '当前未安装 <b>HyperServo</b> 客户端。请从官网或酷安下载安装，以使用完整调节、遥测与诊断功能。';
+      notice.innerHTML = '当前未安装 <b>HyperServo</b> 客户端。请从 GitHub Releases 或酷安下载安装，以使用完整调节、遥测与诊断功能。';
     }
   }
 
@@ -282,10 +283,15 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
     };
   });
 
-  document.getElementById('btnToggle').onclick = function () {
+  var btnToggle = document.getElementById('btnToggle');
+  var btnRestore = document.getElementById('btnRestore');
+  btnToggle.onclick = function () {
+    if (btnToggle.disabled) return;
+    btnToggle.disabled = true;
     var act = state.enabled ? 'disable' : 'enable';
     toast(state.enabled ? '正在停用模块…' : '正在启用模块…');
     exec(CTL + act).then(function (r) {
+      btnToggle.disabled = false;
       if (r.code === 0) {
         toast(state.enabled ? '模块已停用并还原' : '模块已重新启用');
         refresh();
@@ -297,7 +303,8 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
     });
   };
 
-  document.getElementById('btnRestore').onclick = function () {
+  btnRestore.onclick = function () {
+    if (btnRestore.disabled) return;
     var now = Date.now();
     if (now - state.restoreArm > 4000) {
       state.restoreArm = now;
@@ -305,8 +312,10 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
       return;
     }
     state.restoreArm = 0;
+    btnRestore.disabled = true;
     toast('正在还原全部改动…');
     exec(CTL + 'restore').then(function (r) {
+      btnRestore.disabled = false;
       if (r.code === 0) { toast('已还原全部内核节点与系统设置'); refresh(); }
       else if (r.code === -2) toast('执行结果无法确认，请检查状态和日志');
       else toast('还原失败，请查看模块日志');

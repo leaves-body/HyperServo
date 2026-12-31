@@ -1,11 +1,12 @@
 #!/system/bin/sh
 # HyperServo - 安装钩子（KernelSU / Magisk installer 加载）
 
-RUNDIR=/data/adb/k70u_smartgov
+RUNDIR=/data/adb/hyperservo
 
 ui_print "------------------------------------------"
-ui_print " HyperServo  v2.3.4"
-ui_print " 适配: rothko / MT6989 / 天玑 9300+"
+ui_print " HyperServo  v3.0.0"
+ui_print " 适配: Xiaomi / Redmi / POCO (HyperOS / MIUI)"
+ui_print " 本版: 全新模块id/新App包名，智能调度+场景感知+息屏深睡"
 ui_print "------------------------------------------"
 
 DEV=$(getprop ro.product.device 2>/dev/null)
@@ -15,27 +16,69 @@ NAME=$(getprop ro.product.name 2>/dev/null)
 PLAT=$(getprop ro.board.platform 2>/dev/null)
 API=$(getprop ro.build.version.sdk 2>/dev/null)
 
+BRAND=$(getprop ro.product.brand 2>/dev/null)
+MFR=$(getprop ro.product.manufacturer 2>/dev/null)
+VBRAND=$(getprop ro.product.vendor.brand 2>/dev/null)
+MIOS=$(getprop ro.mi.os.version.name 2>/dev/null)
+MIUI=$(getprop ro.miui.ui.version.name 2>/dev/null)
+
 HIT=0
-# v2.3.3：不再把 ro.board.platform=mt6989 当机型依据；只认 rothko/K70U/14T Pro。
+IS_K70U=0
 HAY=$(printf '%s' "$DEV $VDEV $MODEL $NAME" | tr 'A-Z' 'a-z')
 case "$HAY" in
-  *rothko*|*2407frk8ec*|*"k70 ultra"*|*"14t pro"*|*"14tpro"*) HIT=1 ;;
+  *rothko*|*2407frk8ec*|*"k70 ultra"*|*"14t pro"*|*"14tpro"*) HIT=1; IS_K70U=1 ;;
 esac
+if [ "$HIT" != "1" ]; then
+  BHAY=$(printf '%s' "$BRAND $MFR $VBRAND" | tr 'A-Z' 'a-z')
+  case "$BHAY" in
+    *xiaomi*|*redmi*|*poco*) HIT=1 ;;
+  esac
+fi
+[ "$HIT" != "1" ] && { [ -n "$MIOS" ] || [ -n "$MIUI" ]; } && HIT=1
 
-if [ "$HIT" = "1" ]; then
-  ui_print " 机型检测: 通过"
+SOC_RAW="$(getprop ro.soc.model 2>/dev/null) $PLAT $(getprop ro.hardware.chipname 2>/dev/null)"
+SOC_UP=$(printf '%s' "$SOC_RAW" | tr 'a-z' 'A-Z')
+SOC_OK=0
+case "$HAY" in *dijun*|*jinghu*|*lhasa*) SOC_OK=1 ;; esac
+if [ "$SOC_OK" = "1" ] || [ "$IS_K70U" = "1" ]; then
+  SOC_OK=1
 else
-  ui_print " ! 未能识别为 Redmi K70 至尊版 (rothko / 2407FRK8EC)"
-  ui_print "   当前设备: device=${DEV:-unknown} model=${MODEL:-unknown} platform=${PLAT:-unknown}"
+  case "$SOC_UP" in
+    *MT6895*|*MT6897*|*MT6899*|*MT6983*|*MT6985*|*MT6989*|*MT699[0-9]*|*MT7[0-9][0-9][0-9]*|    *SM8450*|*SM8475*|*SM8550*|*SM8635*|*SM8650*|*SM8735*|*SM8750*|*SM8[89][0-9][0-9]*|*SM9[0-9][0-9][0-9]*|    *TARO*|*CAPE*|*KALAMA*|*PINEAPPLE*|*CLIFFS*|*SUN*|*CANOE*|*SM7475*|*SM7675*|*UKEE*|*XRING*|*X-RING*) SOC_OK=1 ;;
+  esac
+fi
+
+if [ "$HIT" = "1" ] && [ "$SOC_OK" = "1" ]; then
+  if [ "$IS_K70U" = "1" ]; then
+    ui_print " 机型检测: 通过（Redmi K70 至尊版）"
+  else
+    ui_print " 机型检测: 通过（小米系通用适配）"
+  fi
+elif [ "$HIT" = "1" ] && [ "$SOC_OK" = "0" ]; then
+  ui_print " ! 当前芯片平台 (${PLAT:-unknown}) 低于最低支持线"
+  ui_print "   最低支持: 天玑 8100 (Note 11T Pro) / 骁龙 7+ Gen 2 / 骁龙 8 Gen 1 及以上"
   ui_print "------------------------------------------"
-  abort " ! 机型不匹配，已中止安装（本模块仅适用于 Redmi K70 至尊版）"
+  abort " ! 芯片平台过低，已中止安装"
+else
+  ui_print " ! 未能识别为小米 / Redmi / POCO 设备 (HyperOS / MIUI)"
+  ui_print "   当前设备: brand=${BRAND:-unknown} device=${DEV:-unknown} model=${MODEL:-unknown} platform=${PLAT:-unknown}"
+  ui_print "------------------------------------------"
+  abort " ! 机型不匹配，已中止安装（本模块仅适用于 Xiaomi / Redmi / POCO 设备）"
 fi
 
 # ---- 冲突检测（来自 Soc智能限频 的安全机制）----
+# 旧版模块 k70u_smartgov 仍启用时只警告不自动禁用/删除，操作权在用户
+for _old in /data/adb/modules/k70u_smartgov /data/adb/modules_update/k70u_smartgov; do
+  if [ -d "$_old" ] && [ ! -f "$_old/disable" ] && [ ! -f "$_old/remove" ]; then
+    ui_print "  ⚠ 检测到旧版模块 k70u_smartgov 仍启用"
+    ui_print "  双守护会抢节点打架，请先禁用/卸载旧版再重启"
+    break
+  fi
+done
 for _d in /data/adb/modules/*/ /data/adb/modules_update/*/; do
   [ -f "$_d/module.prop" ] || continue
   _id=$(grep -m1 '^id=' "$_d/module.prop" 2>/dev/null | cut -d= -f2)
-  case "$_id" in k70u_smartgov|soc_freqcap) continue ;; esac
+  case "$_id" in hyperservo|soc_freqcap) continue ;; esac
   case "$_id" in
     *freq*|*cap*|*governor*|*sched*|*scene*|*zencore*)
       if [ ! -f "$_d/disable" ] && [ ! -f "$_d/remove" ]; then
@@ -90,8 +133,9 @@ else
     ui_print " 新增全量传感器安全兜底 HARD_THERMAL_ALL_C=100"
   fi
   if ! grep -q '^GPU_BALANCED_PCT=' "$RUNDIR/config.cfg" 2>/dev/null; then
-    printf 'GPU_BALANCED_PCT=85\n' >> "$RUNDIR/config.cfg"
-    ui_print " 新增均衡档 GPU 限频 GPU_BALANCED_PCT=85"
+    # 与 README/config.cfg 口径一致：缺键补新装默认 0（均衡不限频）；既有 85 为用户旧配置，保留不动
+    printf 'GPU_BALANCED_PCT=70\n' >> "$RUNDIR/config.cfg"
+    ui_print " 新增均衡档 GPU 限频 GPU_BALANCED_PCT=70（均衡默认 70% 封顶，0=不限）"
   fi
   # 自动合并新增默认游戏包名（如无畏契约 com.tencent.tmgp.codev），保留用户原有自定义列表
   _def_gp=$(sed -n 's/^GAME_PKGS=//p' "$MODPATH/config.cfg" 2>/dev/null | head -n 1 | tr -d '\r')
@@ -109,11 +153,55 @@ else
     done
     IFS=$_oifs
     if [ "$_gp_added" -gt 0 ]; then
-      grep -v '^GAME_PKGS=' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null         && printf 'GAME_PKGS=%s\n' "$_merged_gp" >> "$RUNDIR/config.cfg.tmp"         && mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg"
-      ui_print " 已自动补入 ${_gp_added} 个新增内置游戏包名"
+      if awk '!/^GAME_PKGS=/' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null \
+        && printf 'GAME_PKGS=%s\n' "$_merged_gp" >> "$RUNDIR/config.cfg.tmp"; then
+        if mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg" 2>/dev/null; then _cfg_mv_ok=1; else _cfg_mv_ok=0; rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null; ui_print " 警告: 配置迁移写入失败，已保留原配置"; fi
+      else
+        rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null
+      fi
+      [ "$_cfg_mv_ok" = "1" ] && ui_print " 已自动补入 ${_gp_added} 个新增内置游戏包名"
     fi
   fi
 
+fi
+
+# beta.7 父子开关存量同步：父键=0 时子键强制同步 0；缺子键按父键补齐；
+# 父键=1 时不覆盖用户有意关闭的子键。函数自包含，供 mock 抽取测试。
+# [HS_PARENT_CHILD_SYNC_BEGIN]
+_hs_cfg_last() {
+  # $1=file $2=key -> 输出最后一行值；缺键输出 __MISSING__
+  awk -F= -v k="$2" '$1==k {v=substr($0, length(k)+2); f=1} END {if (f) print v; else print "__MISSING__"}' "$1" 2>/dev/null | tr -d '\r'
+}
+_hs_parent_child_sync() {
+  _pcs_file=$1
+  [ -f "$_pcs_file" ] || return 1
+  _pcs_rc=0
+  for _pcs_pair in "GAME_BOOST AUTO_GPU_GAME AUTO_BURST_BOOST AUTO_SCENE_SENSE AUTO_IDLE_DOWN" "NIGHT_ENABLE NIGHT_SMART_ACTIVE"; do
+    set -- $_pcs_pair
+    _pcs_parent=$1; shift
+    _pcs_pv=$(_hs_cfg_last "$_pcs_file" "$_pcs_parent")
+    case "$_pcs_pv" in 0) _pcs_pv=0 ;; *) _pcs_pv=1 ;; esac
+    for _pcs_child in "$@"; do
+      _pcs_cv=$(_hs_cfg_last "$_pcs_file" "$_pcs_child")
+      if [ "$_pcs_cv" = "__MISSING__" ]; then
+        printf '%s=%s\n' "$_pcs_child" "$_pcs_pv" >> "$_pcs_file" 2>/dev/null || _pcs_rc=1
+      elif [ "$_pcs_pv" = "0" ] && [ "$_pcs_cv" != "0" ]; then
+        _pcs_tmp="$_pcs_file.pcs.$$"
+        if awk -F= -v k="$_pcs_child" '$1==k {print k"=0"; next} {print}' "$_pcs_file" > "$_pcs_tmp" 2>/dev/null \
+          && mv -f "$_pcs_tmp" "$_pcs_file" 2>/dev/null; then
+          :
+        else
+          rm -f "$_pcs_tmp" 2>/dev/null
+          _pcs_rc=1
+        fi
+      fi
+    done
+  done
+  return "$_pcs_rc"
+}
+# [HS_PARENT_CHILD_SYNC_END]
+if ! _hs_parent_child_sync "$RUNDIR/config.cfg"; then
+  ui_print " 警告: 父子开关同步写入失败，请检查 $RUNDIR/config.cfg"
 fi
 chmod 0644 "$RUNDIR/config.cfg" 2>/dev/null
 # v2.0.13 补丁: 清除旧版「自动锁 120Hz」残留在系统设置里的强制值。
@@ -152,22 +240,28 @@ if [ -f "$RUNDIR/settings.bak" ] && [ -f "$MODPATH/bin/common.sh" ]; then
 fi
 grep -q '^FENCE_BATT_MAX_C=' "$RUNDIR/config.cfg" 2>/dev/null || printf 'FENCE_BATT_MAX_C=42\n' >> "$RUNDIR/config.cfg"
 # v2.0.15 新配置项迁移（旧 config.cfg 没有则补上默认值）
-# 方案一迁移：默认改为跟随游戏（不全局硬锁 120Hz），可在客户端全局或按应用指定 60/90/120/144Hz
+# 方案一迁移：默认改为跟随游戏（不全局硬锁 120Hz），可在客户端全局或按应用指定 60/90/120/144/165Hz
 if [ ! -f "$RUNDIR/.sf_optin_migrated" ]; then
   if grep -q '^GAME_SF_LOCK=1$' "$RUNDIR/config.cfg" 2>/dev/null; then
-    grep -v '^GAME_SF_LOCK=' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null \
-      && printf 'GAME_SF_LOCK=0\n' >> "$RUNDIR/config.cfg.tmp" \
-      && mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg"
-    if grep -q '^PERF_LOCK_HZ=120$' "$RUNDIR/config.cfg" 2>/dev/null; then
-      grep -v '^PERF_LOCK_HZ=' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null \
-        && printf 'PERF_LOCK_HZ=0\n' >> "$RUNDIR/config.cfg.tmp" \
-        && mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg"
+    if awk '!/^GAME_SF_LOCK=/' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null \
+      && printf 'GAME_SF_LOCK=0\n' >> "$RUNDIR/config.cfg.tmp"; then
+      if mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg" 2>/dev/null; then _cfg_mv_ok=1; else _cfg_mv_ok=0; rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null; ui_print " 警告: 配置迁移写入失败，已保留原配置"; fi
+    else
+      rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null
     fi
-    ui_print " 游戏显示硬锁已迁为默认跟随游戏（可全局或分应用自选 60/90/120/144Hz）"
+    if grep -q '^PERF_LOCK_HZ=120$' "$RUNDIR/config.cfg" 2>/dev/null; then
+      if awk '!/^PERF_LOCK_HZ=/' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null \
+        && printf 'PERF_LOCK_HZ=0\n' >> "$RUNDIR/config.cfg.tmp"; then
+        if mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg" 2>/dev/null; then _cfg_mv_ok=1; else _cfg_mv_ok=0; rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null; ui_print " 警告: 配置迁移写入失败，已保留原配置"; fi
+      else
+        rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null
+      fi
+    fi
+    [ "$_cfg_mv_ok" = "1" ] && ui_print " 游戏显示硬锁已迁为默认跟随游戏（可全局或分应用自选 60/90/120/144/165Hz）"
   fi
   touch "$RUNDIR/.sf_optin_migrated" 2>/dev/null
 fi
-for _kv in "GAME_SF_LOCK=0" "CHG_THERMAL_GAME_C=50" "BYPASS_CHARGE=0" "CHARGE_LIMIT_PCT=0" "SPEED_MODE_LINK=0" "SMART_FPS_OFF=1" "DDR_FLOOR_BOOST=0" "KERNEL_TRACE_OFF=0"; do
+for _kv in "GAME_SF_LOCK=0" "CHG_THERMAL_GAME_C=50" "BYPASS_CHARGE=0" "CHARGE_LIMIT_PCT=0" "SPEED_MODE_LINK=0" "SMART_FPS_OFF=1" "DDR_FLOOR_BOOST=0" "QCOM_GPU_TUNE=1" "QCOM_BUS_BOOST=0" "QCOM_CORE_CTL=0" "KERNEL_TRACE_OFF=0"; do
   _kk=${_kv%%=*}
   grep -q "^${_kk}=" "$RUNDIR/config.cfg" 2>/dev/null || printf '%s\n' "$_kv" >> "$RUNDIR/config.cfg"
 done
@@ -181,8 +275,11 @@ chmod 0644 "$RUNDIR/app_profiles.cfg" 2>/dev/null
 ui_print " 安装阶段保留现有 CPU/PPM 限制，避免覆盖原厂温控与动态限频"
 # v2.1.5：安装/升级阶段不主动写入充电控制节点，避免覆盖系统电源策略。
 if [ -f "$RUNDIR/config.cfg" ]; then
-  grep -vE '^BYPASS_(CHG|MIN_BATT|MAX_BATT)=' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null \
-    && mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg"
+  if awk '!/^BYPASS_(CHG|MIN_BATT|MAX_BATT)=/' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null; then
+    if mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg" 2>/dev/null; then _cfg_mv_ok=1; else _cfg_mv_ok=0; rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null; ui_print " 警告: 配置迁移写入失败，已保留原配置"; fi
+  else
+    rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null
+  fi
 fi
 # v2.2.2：升级时严格保留用户主动停用与 Bootloop 保护状态，绝不静默清除停用标记
 _had_disabled=0
@@ -194,7 +291,7 @@ if [ -f "$RUNDIR/guard.disabled" ]; then
 elif [ -f "$RUNDIR/user.disabled" ] || [ -f "$RUNDIR/disabled" ]; then
   _had_disabled=1
   _dis_type=user
-elif [ -f "$MODPATH/disable" ] || [ -f "/data/adb/modules/k70u_smartgov/disable" ] || [ -f "/data/adb/modules_update/k70u_smartgov/disable" ]; then
+elif [ -f "$MODPATH/disable" ] || [ -f "/data/adb/modules/hyperservo/disable" ] || [ -f "/data/adb/modules_update/hyperservo/disable" ]; then
   _had_disabled=1
   _dis_type=manager
 fi
@@ -209,13 +306,16 @@ for f in "$MODPATH"/bin/*.sh "$MODPATH"/action.sh "$MODPATH"/uninstall.sh \
          "$MODPATH"/boot-completed.sh "$MODPATH"/customize.sh; do
   [ -f "$f" ] && chmod 0755 "$f" 2>/dev/null
 done
+[ -f "$MODPATH/bin/hyperservod" ] && chmod 0755 "$MODPATH/bin/hyperservod" 2>/dev/null
 [ -f "$MODPATH/system.prop" ] && chmod 0644 "$MODPATH/system.prop"
 [ -f "$MODPATH/config.cfg" ] && chmod 0644 "$MODPATH/config.cfg"
 
 ui_print " "
 ui_print " 默认档位: auto（按 时间/电量/充电/屏幕/温度/分应用 自动切换）"
 ui_print " 配置文件: $RUNDIR/config.cfg"
-ui_print " 管理命令: su -c 'sh /data/adb/modules/k70u_smartgov/bin/ctl.sh status'"
+ui_print " 配套App: com.hyperservo.app（旧App控不了新模块）"
+ui_print " 旧用户: 旧App导出配置备份，新App导入即可"
+ui_print " 管理命令: su -c 'sh /data/adb/modules/hyperservo/bin/ctl.sh status'"
 ui_print " 管理器内点 Action 循环切档，WebUI 支持实时遥测与分应用策略"
 ui_print " 重要提醒: 请勿与 Scene 等调度工具同时开启频率控制（双路径会打架）"
 
@@ -247,3 +347,4 @@ fi
 
 ui_print " 建议重启一次让新版脚本完整接管；所有改动可一键还原"
 ui_print "------------------------------------------"
+

@@ -1,12 +1,13 @@
 #!/system/bin/sh
 # ==========================================================
-#  gpu.sh - GPU 限频（K70U / MT6989 / Mali-G720）
+#  gpu.sh - GPU 限频（Xiaomi 通用：Adreno KGSL / devfreq / MTK Mali）
 #  优化：快速解锁路径（未锁定时零写入）、移除阻塞式 sleep 1
 # ==========================================================
 MODDIR=${0%/*}
-export K70U_ROOT=$(dirname "$MODDIR")
+export HYPERSERVO_ROOT=$(dirname "$MODDIR")
 . "$MODDIR/common.sh"
 
+KGSL_DIR=/sys/class/kgsl/kgsl-3d0
 GPUV2_DIR=/proc/gpufreqv2
 GPUV1_DIR=/proc/gpufreq
 GED_UPBOUND=/sys/module/ged/parameters/gpu_cust_upbound_freq
@@ -17,7 +18,7 @@ gpu_devfreq_dir() {
     [ -d "$d" ] || continue
     IFS= read -r n < "$d/name" 2>/dev/null || n=''
     case "${d##*/} $n" in
-      *[Gg][Pp][Uu]*|*[Mm][Aa][Ll][Ii]*) printf '%s' "$d"; return 0 ;;
+      *[Gg][Pp][Uu]*|*[Mm][Aa][Ll][Ii]*|*[Kk][Gg][Ss][Ll]*|*[Aa][Dd][Rr][Ee][Nn][Oo]*|*[Ii][Mm][Mm][Oo][Rr][Tt][Aa][Ll][Ii][Ss]*|*[Xx][Rr][Ii][Nn][Gg]*|*[Pp][Aa][Nn][Tt][Hh][Oo][Rr]*) printf '%s' "$d"; return 0 ;;
     esac
   done
   return 1
@@ -28,6 +29,14 @@ gpu_opp_mhz() {
   if [ -n "$_GPU_OPP_CACHE" ]; then
     printf '%s\n' "$_GPU_OPP_CACHE"
     return 0
+  fi
+  if [ -r "$KGSL_DIR/gpu_available_frequencies" ]; then
+    out=$(tr ' ' '\n' < "$KGSL_DIR/gpu_available_frequencies" 2>/dev/null | grep -E '^[0-9]+$' | \
+      while read -r h; do
+        case "$h" in *[!0-9]*) continue ;; esac
+        if [ "$h" -gt 10000000 ]; then printf '%s\n' $((h / 1000000)); elif [ "$h" -gt 10000 ]; then printf '%s\n' $((h / 1000)); else printf '%s\n' "$h"; fi
+      done | sort -n | uniq)
+    [ -n "$out" ] && { _GPU_OPP_CACHE=$out; printf '%s\n' "$out"; return 0; }
   fi
   d=$(gpu_devfreq_dir)
   if [ -n "$d" ] && [ -f "$d/available_frequencies" ]; then
@@ -56,10 +65,18 @@ gpu_cur_mhz() {
     v=$(grep -m1 'GPU.*OPP' "$f" 2>/dev/null | grep -oE 'Freq:[[:space:]]*[0-9]+' | grep -oE '[0-9]+')
     [ -n "$v" ] && { printf '%s' $((v / 1000)); return 0; }
   fi
+  if [ -r "$KGSL_DIR/gpuclk" ]; then
+    IFS= read -r h < "$KGSL_DIR/gpuclk" 2>/dev/null || h=''
+    h=${h%%${_CR}*}
+    case "$h" in
+      ''|*[!0-9]*) ;;
+      *) if [ "$h" -gt 10000000 ]; then printf '%s' $((h / 1000000)); elif [ "$h" -gt 10000 ]; then printf '%s' $((h / 1000)); else printf '%s' "$h"; fi; return 0 ;;
+    esac
+  fi
   d=$(gpu_devfreq_dir)
   if [ -n "$d" ] && [ -r "$d/cur_freq" ]; then
     IFS= read -r h < "$d/cur_freq" 2>/dev/null || h=''
-    h=${h%%$'\r'*}
+    h=${h%%${_CR}*}
     case "$h" in
       ''|*[!0-9]*) ;;
       *) if [ "$h" -gt 10000000 ]; then printf '%s' $((h / 1000000)); elif [ "$h" -gt 10000 ]; then printf '%s' $((h / 1000)); else printf '%s' "$h"; fi; return 0 ;;
@@ -91,36 +108,75 @@ opp_index_of() {
     { if ($1 + 0 == v + 0) { print NR - 1; exit } }'
 }
 
+# gpu_lock_* 返回值口径：0=已锁并回读；1=节点存在但写入/回读失败；
+# 2=该后端节点不存在（让位，试下一后端）；3=已写入但回读为空，停叠加。
+# A0: Qualcomm Adreno KGSL max_gpuclk (Hz)
+gpu_lock_kgsl() {
+  target_mhz=$1
+  [ -f "$KGSL_DIR/max_gpuclk" ] || return 2
+  hz=$((target_mhz * 1000000))
+  IFS= read -r cur < "$KGSL_DIR/max_gpuclk" 2>/dev/null || cur=''
+  cur=${cur%%${_CR}*}
+  if [ "$cur" = "$hz" ]; then
+    printf '%s|%s' "kgsl:kgsl-3d0" "$target_mhz"
+    return 0
+  fi
+  _wrc=0
+  w "$KGSL_DIR/max_gpuclk" "$hz" || _wrc=$?
+  [ "$_wrc" -eq 0 ] || [ "$_wrc" -eq 2 ] || return 1
+  IFS= read -r cur < "$KGSL_DIR/max_gpuclk" 2>/dev/null || cur=''
+  cur=${cur%%${_CR}*}
+  _cur_m=$(gpu_norm_mhz "$cur" 2>/dev/null) || _cur_m=''
+  if [ -n "$_cur_m" ]; then
+    printf '%s|%s' "kgsl:kgsl-3d0" "$_cur_m"
+    return 0
+  fi
+  # 已写入但回读为空：返回 3 通知调用方停止，绝不叠加下一后端
+  return 3
+}
+
 # A: devfreq max_freq（直接回读，无需 sleep 1 阻塞）
 gpu_lock_devfreq() {
   target_mhz=$1
   d=$(gpu_devfreq_dir)
-  [ -n "$d" ] || return 1
-  [ -f "$d/max_freq" ] || return 1
+  [ -n "$d" ] || return 2
+  [ -f "$d/max_freq" ] || return 2
   hz=$((target_mhz * 1000000))
   IFS= read -r cur < "$d/max_freq" 2>/dev/null || cur=''
-  cur=${cur%%$'\r'*}
+  cur=${cur%%${_CR}*}
   if [ "$cur" = "$hz" ]; then
-    printf '%s' "devfreq:${d##*/}"
+    printf '%s|%s' "devfreq:${d##*/}" "$target_mhz"
     return 0
   fi
-  w "$d/max_freq" "$hz" || return 1
+  _wrc=0
+  w "$d/max_freq" "$hz" || _wrc=$?
+  [ "$_wrc" -eq 0 ] || [ "$_wrc" -eq 2 ] || return 1
   IFS= read -r cur < "$d/max_freq" 2>/dev/null || cur=''
-  cur=${cur%%$'\r'*}
-  [ "$cur" = "$hz" ] && { printf '%s' "devfreq:${d##*/}"; return 0; }
-  return 1
+  cur=${cur%%${_CR}*}
+  _cur_m=$(gpu_norm_mhz "$cur" 2>/dev/null) || _cur_m=''
+  if [ -n "$_cur_m" ]; then
+    printf '%s|%s' "devfreq:${d##*/}" "$_cur_m"
+    return 0
+  fi
+  return 3
 }
 
 # B: MTK GED gpu_cust_upbound_freq (kHz)
 gpu_lock_ged() {
   target_mhz=$1
-  [ -f "$GED_UPBOUND" ] || return 1
+  [ -f "$GED_UPBOUND" ] || return 2
   khz=$((target_mhz * 1000))
-  w "$GED_UPBOUND" "$khz" || return 1
+  _wrc=0
+  w "$GED_UPBOUND" "$khz" || _wrc=$?
+  [ "$_wrc" -eq 0 ] || [ "$_wrc" -eq 2 ] || return 1
   IFS= read -r got < "$GED_UPBOUND" 2>/dev/null || got=''
-  got=${got%%$'\r'*}
-  [ "$got" = "$khz" ] && { printf '%s' "ged"; return 0; }
-  return 1
+  got=${got%%${_CR}*}
+  _cur_m=$(gpu_norm_mhz "$got" 2>/dev/null) || _cur_m=''
+  if [ -n "$_cur_m" ]; then
+    printf '%s|%s' "ged" "$_cur_m"
+    return 0
+  fi
+  return 3
 }
 
 # C: gpufreqv2/fix_target_opp_index
@@ -128,7 +184,7 @@ gpu_lock_v2() {
   target_mhz=$1
   tbl=$2
   f="$GPUV2_DIR/fix_target_opp_index"
-  [ -f "$f" ] || return 1
+  [ -f "$f" ] || return 2
   asc=$(opp_index_of "$target_mhz" "$tbl")
   [ -z "$asc" ] && return 1
   n=$(printf '%s\n' "$tbl" | wc -l)
@@ -136,11 +192,30 @@ gpu_lock_v2() {
   for idx in "$desc" "$asc"; do
     cur=$(head -n 1 "$f" 2>/dev/null | grep -oE '[0-9]+/[0-9]+')
     if [ "$cur" = "$idx/$idx" ]; then
-      printf '%s' "v2:$idx"; return 0
+      printf '%s|%s' "v2:$idx" "$target_mhz"; return 0
     fi
-    w "$f" "$idx/$idx" || continue
+    _wrc=0
+    w "$f" "$idx/$idx" || _wrc=$?
+    [ "$_wrc" -eq 0 ] || [ "$_wrc" -eq 2 ] || continue
     got=$(head -n 1 "$f" 2>/dev/null | grep -oE '[0-9]+/[0-9]+')
-    [ "$got" = "$idx/$idx" ] && { printf '%s' "v2:$idx"; return 0; }
+    # 已写入但回读为空：停止试下一索引/下一后端（返回 3），不盲认成功、不记目标值冒充实读
+    [ -n "$got" ] || return 3
+    if [ "$got" = "$idx/$idx" ] || [ "$_wrc" -eq 2 ]; then
+      # mine 记实读：按回读 idx 换算 MHz（升/降序双约定取较小值，与 gpu_v2_cur_mhz 保守口径一致）
+      _got_idx=${got%%/*}
+      _act_m=''
+      _c1=$(printf '%s\n' "$tbl" | sed -n "$((_got_idx + 1))p" 2>/dev/null)
+      case "$_c1" in ''|*[!0-9]*) ;; *) _act_m=$_c1 ;; esac
+      if [ "$_got_idx" -lt "$n" ] 2>/dev/null; then
+        _c2=$(printf '%s\n' "$tbl" | sed -n "$((n - _got_idx))p" 2>/dev/null)
+        case "$_c2" in
+          ''|*[!0-9]*) ;;
+          *) if [ -z "$_act_m" ] || [ "$_c2" -lt "$_act_m" ] 2>/dev/null; then _act_m=$_c2; fi ;;
+        esac
+      fi
+      case "$_act_m" in ''|*[!0-9]*) return 3 ;; esac
+      printf '%s|%s' "v2:$_got_idx" "$_act_m"; return 0
+    fi
   done
   return 1
 }
@@ -149,16 +224,15 @@ gpu_lock_v2() {
 gpu_lock_v2_freq() {
   target_mhz=$1
   f="$GPUV2_DIR/fix_target_freq"
-  [ -f "$f" ] || return 1
-  w "$f" "$target_mhz" || return 1
-  # 与其他后端保持一致：必须回读确认，不能仅凭写命令未报错就宣称生效。
+  [ -f "$f" ] || return 2
+  _wrc=0
+  w "$f" "$target_mhz" || _wrc=$?
+  [ "$_wrc" -eq 0 ] || [ "$_wrc" -eq 2 ] || return 1
   IFS= read -r got < "$f" 2>/dev/null || got=''
-  got=${got%%$'\r'*}
-  case "$got" in
-    ''|*[!0-9]*) return 1 ;;
-  esac
-  [ "$got" = "$target_mhz" ] || return 1
-  printf '%s' "v2freq"
+  got=${got%%${_CR}*}
+  _cur_m=$(gpu_norm_mhz "$got" 2>/dev/null) || _cur_m=''
+  [ -n "$_cur_m" ] || return 3
+  printf '%s|%s' "v2freq" "$_cur_m"
   return 0
 }
 
@@ -166,9 +240,18 @@ gpu_lock_v2_freq() {
 gpu_lock_v1() {
   target_mhz=$1
   f="$GPUV1_DIR/gpufreq_opp_freq"
-  [ -f "$f" ] || return 1
-  w "$f" "$((target_mhz * 1000))" || return 1
-  printf '%s' "v1khz"
+  [ -f "$f" ] || return 2
+  _wrc=0
+  w "$f" "$((target_mhz * 1000))" || _wrc=$?
+  [ "$_wrc" -eq 0 ] || [ "$_wrc" -eq 2 ] || return 1
+  # mine 记实读：w() 对该节点按只写处理不回读，这里直读节点取实际值；读不到返回 3 停叠加，绝不用目标值冒充
+  _got=$(head -n 1 "$f" 2>/dev/null | tr -d '\r')
+  _cur_m=$(gpu_norm_mhz "$_got" 2>/dev/null) || _cur_m=''
+  if [ -z "$_cur_m" ]; then
+    _cur_m=$(gpu_norm_mhz "$_W_GOT" 2>/dev/null) || _cur_m=''
+  fi
+  [ -n "$_cur_m" ] || return 3
+  printf '%s|%s' "v1khz" "$_cur_m"
   return 0
 }
 
@@ -255,22 +338,26 @@ _gpu_min_acc() {
 # 现改为取「所有可读限制节点」的最小值 = 当前有效 GPU 上限（MHz）。
 gpu_read_cap_mhz() {
   _grc_min=''
+  if [ -r "$KGSL_DIR/max_gpuclk" ]; then
+    IFS= read -r _gv < "$KGSL_DIR/max_gpuclk" 2>/dev/null || _gv=''
+    _gpu_min_acc "${_gv%%${_CR}*}"
+  fi
   _gd=$(gpu_devfreq_dir)
   if [ -n "$_gd" ] && [ -r "$_gd/max_freq" ]; then
     IFS= read -r _gv < "$_gd/max_freq" 2>/dev/null || _gv=''
-    _gpu_min_acc "${_gv%%$'\r'*}"
+    _gpu_min_acc "${_gv%%${_CR}*}"
   fi
   if [ -r "$GED_UPBOUND" ]; then
     IFS= read -r _gv < "$GED_UPBOUND" 2>/dev/null || _gv=''
-    _gpu_min_acc "${_gv%%$'\r'*}"
+    _gpu_min_acc "${_gv%%${_CR}*}"
   fi
   if [ -r "$GPUV2_DIR/fix_target_freq" ]; then
     IFS= read -r _gv < "$GPUV2_DIR/fix_target_freq" 2>/dev/null || _gv=''
-    _gpu_min_acc "${_gv%%$'\r'*}"
+    _gpu_min_acc "${_gv%%${_CR}*}"
   fi
   if [ -r "$GPUV1_DIR/gpufreq_opp_freq" ]; then
     IFS= read -r _gv < "$GPUV1_DIR/gpufreq_opp_freq" 2>/dev/null || _gv=''
-    _gpu_min_acc "${_gv%%$'\r'*}"
+    _gpu_min_acc "${_gv%%${_CR}*}"
   fi
   _gv=$(gpu_v2_cur_mhz 2>/dev/null) || _gv=''
   _gpu_min_acc "$_gv"
@@ -291,6 +378,8 @@ _gpu_ceiling_add() {
 }
 gpu_ceiling_from_backups() {
   _gcu_min=''
+  _gcu_o=$(node_orig "$KGSL_DIR/max_gpuclk" 2>/dev/null) || _gcu_o=''
+  _gpu_ceiling_add "$_gcu_o"
   _gcu_o=$(node_orig "$GED_UPBOUND" 2>/dev/null) || _gcu_o=''
   _gpu_ceiling_add "$_gcu_o"
   _gcu_d=$(gpu_devfreq_dir)
@@ -313,7 +402,7 @@ gpu_release() {
     _gmine=$(sed -n 's/^gpu_max=//p' "$GUI" 2>/dev/null | head -n 1)
   fi
   case "$_gmine" in ''|*[!0-9]*) _gmine='' ;; esac
-  if [ ! -f "$GUI" ] && [ -z "$_gmine" ]; then
+  if [ "$_force_manual" != "2" ] && [ ! -f "$GUI" ] && [ -z "$_gmine" ]; then
     mine_del "gpu.ceiling"
     return 0
   fi
@@ -333,10 +422,17 @@ gpu_release() {
   # --- v2 fix_target_opp_index ---
   if [ -f "$GPUV2_DIR/fix_target_opp_index" ]; then
     _do=0
-    if [ "$_force_manual" = "1" ]; then
+    _v2_force_unlock=0
+    if [ "$_force_manual" = "2" ]; then
       _do=1
     elif [ -n "$_gmine" ] && gpu_v2_is_mine "$_gmine"; then
       _do=1
+    elif [ -n "$_gmine" ] && ! gpu_v2_cur_idx >/dev/null 2>&1; then
+      # 只写/读不到当前 idx（含已 -1/-1 解锁态）：is_mine 恒失败，旧版
+      # _do 不置位、末尾清 mine 报成功，锁成孤儿。有我方记录就 force
+      # 写 -1/-1 解锁（下方无备份分支）；写失败 _g_pending=1 保留 mine。
+      _do=1
+      _v2_force_unlock=1
     else
       _cur=$(gpu_v2_cur_mhz 2>/dev/null) || _cur=''
       if [ -n "$_cur" ] && [ -n "$top" ] && [ "$_cur" -lt "$top" ] 2>/dev/null; then
@@ -346,11 +442,23 @@ gpu_release() {
     fi
     if [ "$_do" = "1" ]; then
       _orig=$(node_orig "$GPUV2_DIR/fix_target_opp_index" 2>/dev/null) || _orig=''
-      printf '%s' "$_orig" | grep -qE '^-?[0-9]+/-?[0-9]+$' || _orig='-1/-1'
-      if printf '%s\n' "$_orig" > "$GPUV2_DIR/fix_target_opp_index" 2>/dev/null; then
-        ok=1
-      else
-        _g_pending=1
+      if ! printf '%s' "$_orig" | grep -qE '^-?[0-9]+/-?[0-9]+$'; then
+        if [ "$_force_manual" = "2" ] || [ "$_v2_force_unlock" = "1" ] || _w_is_writeonly "$GPUV2_DIR/fix_target_opp_index"; then
+          # 只写节点无原值快照：确认归属后按内核语义写 -1/-1 解锁，并如实记账
+          _orig='-1/-1'
+        else
+          warn_always "GPU 恢复暂缓: fix_target_opp_index 缺少原值备份，未盲写 -1/-1"
+          _orig=''
+          _g_pending=1
+        fi
+      fi
+      if [ -n "$_orig" ]; then
+        if printf '%s\n' "$_orig" > "$GPUV2_DIR/fix_target_opp_index" 2>/dev/null; then
+          ok=1
+          log gpu "release $GPUV2_DIR/fix_target_opp_index -> $_orig"
+        else
+          _g_pending=1
+        fi
       fi
     fi
   fi
@@ -360,9 +468,9 @@ gpu_release() {
     [ -f "$_f" ] || continue
     _do=0
     IFS= read -r _cur < "$_f" 2>/dev/null || _cur=''
-    _cur=${_cur%%$'\r'*}
+    _cur=${_cur%%${_CR}*}
     _curm=$(gpu_norm_mhz "$_cur" 2>/dev/null) || _curm=''
-    if [ "$_force_manual" = "1" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; }; then
+    if [ "$_force_manual" = "2" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; } || { [ -n "$_gmine" ] && [ -z "$_curm" ] && _w_is_writeonly "$_f"; }; then
       _do=1
     elif [ -n "$_curm" ] && [ -n "$top" ] && [ "$_curm" -lt "$top" ] 2>/dev/null; then
       warn_always "GPU 恢复让位: $_f 当前 ${_curm}MHz 非我方记录(${_gmine:-无})，保留原厂限制"
@@ -372,13 +480,24 @@ gpu_release() {
       _orig=$(node_orig "$_f" 2>/dev/null) || _orig=''
       case "$_orig" in
         -1) ;;
-        ''|*[!0-9-]*) _orig='-1' ;;
+        ''|*[!0-9-]*)
+          if [ "$_force_manual" = "2" ] || _w_is_writeonly "$_f"; then
+            # 只写节点无原值快照：确认归属后按内核语义写 -1 解锁，失败保留 pending
+            _orig='-1'
+          else
+            warn_always "GPU 恢复暂缓: $_f 缺少原值备份，未盲写 -1"
+            _orig=''
+            _g_pending=1
+          fi
+          ;;
       esac
-      if w "$_f" "$_orig" 2>/dev/null; then
-        ok=1
-        log gpu "release $_f -> $_orig"
-      else
-        _g_pending=1
+      if [ -n "$_orig" ]; then
+        if w "$_f" "$_orig" 2>/dev/null; then
+          ok=1
+          log gpu "release $_f -> $_orig"
+        else
+          _g_pending=1
+        fi
       fi
     fi
   done
@@ -387,9 +506,9 @@ gpu_release() {
   if [ -f "$GED_UPBOUND" ]; then
     _do=0
     IFS= read -r _cur < "$GED_UPBOUND" 2>/dev/null || _cur=''
-    _cur=${_cur%%$'\r'*}
+    _cur=${_cur%%${_CR}*}
     _curm=$(gpu_norm_mhz "$_cur" 2>/dev/null) || _curm=''
-    if [ "$_force_manual" = "1" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; }; then
+    if [ "$_force_manual" = "2" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; }; then
       _do=1
     elif [ -n "$_curm" ] && [ -n "$top" ] && [ "$_curm" -lt "$top" ] 2>/dev/null; then
       warn_always "GPU 恢复让位: GED 上限 ${_curm}MHz 非我方记录(${_gmine:-无})，保留原厂限制"
@@ -400,10 +519,37 @@ gpu_release() {
       _origm=$(gpu_norm_mhz "$_orig" 2>/dev/null) || _origm=''
       if [ -n "$_origm" ]; then
         if w "$GED_UPBOUND" "$_orig" 2>/dev/null; then ok=1; else _g_pending=1; fi
-      elif [ -n "$top" ]; then
+      elif [ "$_force_manual" = "2" ] && [ -n "$top" ]; then
         if w "$GED_UPBOUND" $((top * 1000)) 2>/dev/null; then ok=1; else _g_pending=1; fi
       else
-        if rw "$GED_UPBOUND" 2>/dev/null; then ok=1; else _g_pending=1; fi
+        warn_always "GPU 恢复暂缓: GED 上限缺少原值备份，未盲写硬件满血"
+        _g_pending=1
+      fi
+    fi
+  fi
+
+  # --- Qualcomm Adreno KGSL max_gpuclk（Hz）---
+  if [ -f "$KGSL_DIR/max_gpuclk" ]; then
+    _do=0
+    IFS= read -r _cur < "$KGSL_DIR/max_gpuclk" 2>/dev/null || _cur=''
+    _cur=${_cur%%${_CR}*}
+    _curm=$(gpu_norm_mhz "$_cur" 2>/dev/null) || _curm=''
+    if [ "$_force_manual" = "2" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; }; then
+      _do=1
+    elif [ -n "$_curm" ] && [ -n "$top" ] && [ "$_curm" -lt "$top" ] 2>/dev/null; then
+      warn_always "GPU 恢复让位: KGSL 上限 ${_curm}MHz 非我方记录(${_gmine:-无})，保留原厂限制"
+      _g_yield=1
+    fi
+    if [ "$_do" = "1" ]; then
+      _orig=$(node_orig "$KGSL_DIR/max_gpuclk" 2>/dev/null) || _orig=''
+      _origm=$(gpu_norm_mhz "$_orig" 2>/dev/null) || _origm=''
+      if [ -n "$_origm" ]; then
+        if w "$KGSL_DIR/max_gpuclk" "$_orig" 2>/dev/null; then ok=1; else _g_pending=1; fi
+      elif [ "$_force_manual" = "2" ] && [ -n "$top" ]; then
+        if w "$KGSL_DIR/max_gpuclk" $((top * 1000000)) 2>/dev/null; then ok=1; else _g_pending=1; fi
+      else
+        warn_always "GPU 恢复暂缓: KGSL 上限缺少原值备份，未盲写硬件满血"
+        _g_pending=1
       fi
     fi
   fi
@@ -413,9 +559,9 @@ gpu_release() {
   if [ -n "$d" ] && [ -f "$d/max_freq" ]; then
     _do=0
     IFS= read -r _cur < "$d/max_freq" 2>/dev/null || _cur=''
-    _cur=${_cur%%$'\r'*}
+    _cur=${_cur%%${_CR}*}
     _curm=$(gpu_norm_mhz "$_cur" 2>/dev/null) || _curm=''
-    if [ "$_force_manual" = "1" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; }; then
+    if [ "$_force_manual" = "2" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; }; then
       _do=1
     elif [ -n "$_curm" ] && [ -n "$top" ] && [ "$_curm" -lt "$top" ] 2>/dev/null; then
       warn_always "GPU 恢复让位: devfreq 上限 ${_curm}MHz 非我方记录(${_gmine:-无})，保留原厂限制"
@@ -426,10 +572,11 @@ gpu_release() {
       _origm=$(gpu_norm_mhz "$_orig" 2>/dev/null) || _origm=''
       if [ -n "$_origm" ]; then
         if w "$d/max_freq" "$_orig" 2>/dev/null; then ok=1; else _g_pending=1; fi
-      elif [ -n "$top" ]; then
+      elif [ "$_force_manual" = "2" ] && [ -n "$top" ]; then
         if w "$d/max_freq" $((top * 1000000)) 2>/dev/null; then ok=1; else _g_pending=1; fi
       else
-        if rw "$d/max_freq" 2>/dev/null; then ok=1; else _g_pending=1; fi
+        warn_always "GPU 恢复暂缓: devfreq 上限缺少原值备份，未盲写硬件满血"
+        _g_pending=1
       fi
     fi
   fi
@@ -450,6 +597,32 @@ gpu_release() {
   return 1
 }
 
+# 任一 GPU 限频后端节点存在？全缺失（gpufreqv2/ged/kgsl/devfreq 都没有）
+# 是机型能力缺失，让位 return 2 且每 boot 只记一次，不恒失败刷屏。
+_gpu_any_backend_node() {
+  [ -f "$KGSL_DIR/max_gpuclk" ] && return 0
+  [ -f "$GED_UPBOUND" ] && return 0
+  [ -f "$GPUV2_DIR/fix_target_opp_index" ] && return 0
+  [ -f "$GPUV2_DIR/fix_target_freq" ] && return 0
+  [ -f "$GPUV1_DIR/gpufreq_opp_freq" ] && return 0
+  _gab_d=$(gpu_devfreq_dir)
+  [ -n "$_gab_d" ] && [ -f "$_gab_d/max_freq" ] && return 0
+  return 1
+}
+_gpu_unavailable_once() {
+  _boot_id_cached
+  _gu_mark="$RUNDIR/gpu.unavailable.logged"
+  _gu_seen=''
+  if [ -r "$_gu_mark" ]; then
+    IFS= read -r _gu_seen < "$_gu_mark" 2>/dev/null || _gu_seen=''
+    _gu_seen=${_gu_seen%%${_CR}*}
+  fi
+  [ "$_gu_seen" = "$_BOOT_ID_VAL" ] && return 0
+  warn_always "GPU 让位: 未检测到可用 GPU 限频后端节点（KGSL/devfreq/GED/gpufreqv2/gpufreq），跳过且不记切档失败"
+  printf '%s\n' "$_BOOT_ID_VAL" > "$_gu_mark" 2>/dev/null
+  return 0
+}
+
 gpu_apply_max() {
   want=$(num "$1")
   _src=${2:-manual}
@@ -463,6 +636,11 @@ gpu_apply_max() {
   fi
   tbl=$(gpu_opp_mhz)
   if [ -z "$tbl" ]; then
+    if ! _gpu_any_backend_node; then
+      _gpu_unavailable_once
+      printf 'GPU: 未检测到可用限频后端节点，跳过（机型不支持）\n'
+      return 2
+    fi
     log warn "GPU: 探测不到 OPP 表，未写入"
     printf 'GPU: 探测不到可用频率表，未写入任何参数\n'
     return 1
@@ -509,24 +687,50 @@ gpu_apply_max() {
   fi
   [ -n "$_gceil" ] && [ "$_gceil" -gt 0 ] && mine_set "gpu.ceiling" "$_gceil"
 
-  for fn in gpu_lock_devfreq gpu_lock_ged gpu_lock_v2 gpu_lock_v2_freq gpu_lock_v1; do
+  _g_any_backend=0
+  for fn in gpu_lock_kgsl gpu_lock_devfreq gpu_lock_ged gpu_lock_v2 gpu_lock_v2_freq gpu_lock_v1; do
     res=$($fn "$pick" "$tbl")
+    _fn_rc=$?
+    # rc=2 该后端节点不存在，继续试下一后端；其余结果说明后端存在
+    [ "$_fn_rc" -ne 2 ] && _g_any_backend=1
+    if [ "$_fn_rc" -eq 3 ]; then
+      # 后端已写入但回读为空/无效：停止叠加下一后端，未确认前不记 mine、不报成功
+      warn_always "GPU 后端 $fn 已写入但回读为空，已停止叠加其他后端，待下轮按归属核对"
+      printf 'GPU: 后端 %s 已写入但回读为空，已停止叠加，未确认生效\n' "$fn" >&2
+      return 1
+    fi
     if [ -n "$res" ]; then
+      _g_be=${res%%'|'*}
+      _g_act=''
+      case "$res" in *'|'*) _g_act=${res#*'|'} ;; esac
+      case "$_g_act" in
+        ''|*[!0-9]*)
+          warn_always "GPU 后端 $fn 返回实读无效($_g_act)，停止叠加且不记 mine"
+          return 1
+          ;;
+      esac
+      pick=$_g_act
       mine_set "gpu.max" "$pick"
       if [ "$_src" = "manual" ]; then
         _mmax=${_man_orig:-$pick}
         [ -z "$_mmax" ] || [ "$_mmax" -le 0 ] 2>/dev/null && _mmax=$pick
         printf 'gpu_max=%s\nsource=%s\nmanual_max=%s\nbackend=%s\nrequested=%s\nceiling=%s\nupdated=%s\n' \
-          "$pick" "$_src" "$_mmax" "$res" "$want" "${_gceil:-unknown}" "$(date '+%m-%d %H:%M:%S')" > "$GUI" 2>/dev/null
+          "$pick" "$_src" "$_mmax" "$_g_be" "$want" "${_gceil:-unknown}" "$(date '+%m-%d %H:%M:%S')" > "$GUI" 2>/dev/null
       else
         printf 'gpu_max=%s\nsource=%s\nbackend=%s\nrequested=%s\nceiling=%s\nupdated=%s\n' \
-          "$pick" "$_src" "$res" "$want" "${_gceil:-unknown}" "$(date '+%m-%d %H:%M:%S')" > "$GUI" 2>/dev/null
+          "$pick" "$_src" "$_g_be" "$want" "${_gceil:-unknown}" "$(date '+%m-%d %H:%M:%S')" > "$GUI" 2>/dev/null
       fi
-      log profile "GPU 上限 ${pick}MHz（来源 ${_src}，请求 ${want}，后端 ${res}，原厂上限 ${_gceil:-未知}）"
-      printf 'GPU 上限: %s MHz（请求 %s，后端 %s）\n' "$pick" "$want" "$res"
+      log profile "GPU 上限 ${pick}MHz（来源 ${_src}，请求 ${want}，后端 ${_g_be}，原厂上限 ${_gceil:-未知}）"
+      printf 'GPU 上限: %s MHz（请求 %s，后端 %s）\n' "$pick" "$want" "$_g_be"
+      rm -f "$RUNDIR/gpu.unavailable.logged" 2>/dev/null
       return 0
     fi
   done
+  if [ "$_g_any_backend" = "0" ]; then
+    _gpu_unavailable_once
+    printf 'GPU: 未检测到可用限频后端节点，跳过（机型不支持）\n'
+    return 2
+  fi
   printf 'GPU: 所有后端均写入失败，未生效\n'
   return 1
 }
@@ -605,13 +809,14 @@ gpu_apply_profile() {
       _apply_auto_target "$g"; return $?
       ;;
     balanced)
-      pct=$(num "$(cfg_get GPU_BALANCED_PCT 85)")
+      pct=$(num "$(cfg_get GPU_BALANCED_PCT 70)")
       if [ "$pct" -le 0 ] || [ "$pct" -ge 100 ]; then _apply_auto_target 0; return $?; fi
       m=$(pct_to_mhz "$pct")
       case "$m" in ''|*[!0-9]*) _apply_auto_target 0; return $? ;; esac
       _apply_auto_target "$m"; return $?
       ;;
-    powersave)
+    powersave|deep_sleep)
+      # 深睡走省电限频，绝不落默认分支放宽 GPU
       pct=$(num "$(cfg_get GPU_POWERSAVE_PCT 45)")
       if [ "$pct" -le 0 ] || [ "$pct" -ge 100 ]; then _apply_auto_target 0; return $?; fi
       m=$(pct_to_mhz "$pct")
@@ -626,6 +831,7 @@ gpu_apply_profile() {
 
 do_status() {
   printf '===== GPU 限频 =====\n'
+  [ -d "$KGSL_DIR" ] && printf 'KGSL 目录     : %s (max_gpuclk=%s)\n' "$KGSL_DIR" "$(head -n 1 "$KGSL_DIR/max_gpuclk" 2>/dev/null | tr -d '\r')"
   d=$(gpu_devfreq_dir)
   printf 'devfreq 目录 : %s\n' "${d:-未探测到}"
   [ -n "$d" ] && printf 'governor      : %s\n' "$(head -n 1 "$d/governor" 2>/dev/null | tr -d '\r')"
@@ -679,8 +885,16 @@ case "$CMD" in
     ;;
   apply)   gpu_apply_profile "$2" ;;
   release)
-    # 手动 release 强制清理所有节点（不再先用 "manual" 覆盖 gpu.state，避免丢失 gpu_max 兜底）
-    gpu_release 1
+    if [ "$2" = "force" ]; then
+      gpu_release 2
+    else
+      _rel_gm=$(mine_get "gpu.max" 2>/dev/null) || _rel_gm=''
+      if [ -z "$_rel_gm" ] && [ ! -f "$GUI" ]; then
+        printf 'GPU: 当前无本模块锁定记录，跳过写入（如需强制重置请执行 gpu.sh release force）\n'
+        exit 0
+      fi
+      gpu_release 1
+    fi
     ;;
   restore)
     # v2.1.6 完善：restore/卸载走「归属让位释放」——只重置仍等于我方记录的节点，

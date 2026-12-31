@@ -5,77 +5,124 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>常见问题 — HyperServo</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="style.css?v=7">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <div class="nav-wrap">
   <nav class="nav">
     <a class="brand" href="index.html">
-      <span class="brand-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
-      HyperServo <small>v2.3.4</small>
+      <span class="brand-ic"><svg width="32" height="32" viewBox="0 0 48 48" fill="none"><path d="M34 13H22A6 6 0 0 0 22 25H26A6 6 0 0 1 26 37H14" stroke="#FFFFFF" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      HyperServo <small>v3.0.0 正式版</small>
     </a>
     <div class="nav-links"><a href="index.html">首页</a><a href="guide.html">使用教程</a><a href="changelog.html">更新日志</a><a href="faq.html" class="act">常见问题</a></div>
-    <button class="icon-btn" id="bTheme" title="切换深浅色" aria-label="切换主题">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-    </button>
+    <button class="icon-btn" id="bTheme" title="切换主题" aria-label="切换主题"></button>
   </nav>
   <div class="mob-nav"><a href="index.html">首页</a><a href="guide.html">使用教程</a><a href="changelog.html">更新日志</a><a href="faq.html" class="act">常见问题</a></div>
 </div>
 <main class="wrap">
-<div class="page-hd" style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
-  <div><h1>常见问题</h1><p>点击任意问题展开详细解答</p></div>
+<div class="page-hd" style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap">
+  <div><h1>常见问题</h1><p>支持关键词检索与分类筛选，点击任意条目展开解答</p></div>
   <button class="mini-btn" id="bFaqToggle">全部展开</button>
+</div>
+<div class="toolbar">
+  <div class="search-box">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input type="text" id="faqSearch" placeholder="搜索问题，如：60帧、LSPosed、临时Root、旁路…">
+  </div>
+  <div class="filter-row" id="faqCats">
+    <button class="filter-chip on" data-cat="all">全部</button>
+    <button class="filter-chip" data-cat="install">安装升级</button>
+    <button class="filter-chip" data-cat="game">游戏帧率</button>
+    <button class="filter-chip" data-cat="power">省电温控</button>
+  </div>
 </div>
 <section class="faq-list" id="faqList"></section>
 <footer>
   <div class="ft-stats" id="ftStats">
     <span>总下载量 <b id="ftDl">—</b></span>
-    <span>最新版本 <b id="ftVer">—</b></span>
+    <span>最新版本 <b id="ftVer">v3.0.0</b></span>
     <span>访问量 <b id="ftPv">—</b></span>
   </div>
   <div class="ft-row">
-    <div>HyperServo · 专为 Redmi K70 至尊版打造 · 原作者 酷安@神策ovo</div>
+    <div>HyperServo · Xiaomi / Redmi / POCO 通用 · 原作者 酷安@神策ovo</div>
     <div class="ft-links">
-      <a href="https://github.com/leaves-body/K70U-SmartGov" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://github.com/leaves-body/K70U-SmartGov/releases" target="_blank" rel="noopener">Releases</a>
-      <a href="https://github.com/leaves-body/K70U-SmartGov/issues" target="_blank" rel="noopener">反馈问题</a>
+      <a href="https://github.com/leaves-body/HyperServo" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/leaves-body/HyperServo/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/leaves-body/HyperServo/issues" target="_blank" rel="noopener">反馈问题</a>
     </div>
   </div>
 </footer>
+<button class="back-top" id="bTop" title="返回顶部" aria-label="返回顶部"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg></button>
 <div class="toast" id="toast"></div>
 </main>
-<script src="common.js?v=8"></script>
+<script src="common.js?v=9"></script>
 <script>
 var FAQS = [
-  ['临时 Root 可以使用吗？', '可以。模块所有调参均为动态写入 sysfs/procfs 与系统设置，不修改系统分区。临时 Root 覆盖刷入后会自动拉起守护，也可在 App 设置页点「启用模块」或执行 ctl.sh enable 立即生效。'],
-  ['打游戏时帧率/刷新率如何管理？（旧版会锁 60 帧）', 'v2.0.15 起已根治：游戏期间显示围栏持续重申 120Hz，Joyose/PowerKeeper 按应用把显示模式压到 60Hz 时由 SurfaceFlinger 模式锁顶住（v2.1.0 起可在管理器关闭「游戏显示硬锁」）；刷新率防御与 CPU 温度解耦，高温稳帧期间也不断防。CPU 频率则交给原厂温控与稳帧档协同管理，不再硬顶。升级时旧配置 GAME_UNLOCK_120 自动迁移关闭。'],
-  ['为什么手动锁成均衡 / 省电后，进游戏不会自动切性能？', '手动锁定档位会覆盖自动场景引擎。在调试页把档位切回「自动」，前台识别到游戏才会自动拉满性能档。'],
-  ['为什么游戏中温控不会因为 5G 基带误降频？', 'HyperServo 将 CPU / SoC 口径与全量传感器口径分开：日常温控仅看 CPU / GPU 热点（日常 78°C、游戏放宽至 90°C），100°C 才触发全量传感器安全兜底。'],
-  ['模块被自动停用了怎么恢复？', 'v2.0.9 及更早的包在部分环境下可能误触发连续开机保护。刷入 v2.0.10 及以后会自动清除停用标记并补齐启动自愈；也可在 App 设置页点「启用模块」或执行 ctl.sh enable 立即恢复。'],
-  ['升级 App 后 LSPosed 作用域要重选吗？', '需要。v0.6.8 起 App 包名统一为 com.k70u.smartgov，请在 LSPosed 中勾选新包名及「系统框架（android）」作用域，FgHook 即可生效；不勾选也能自动回退兼容模式。'],
-  ['如何彻底还原所有修改？', '在设置页点击「还原全部改动」，或执行 ctl.sh restore，系统会自动写回 backup.tsv 与 settings.bak 中的原值，并清除 PPM 与刷新率锁定。']
+  ['install', '临时 Root 可以使用吗？', '可以。模块所有调参均为动态写入 sysfs/procfs 与系统设置，不修改系统分区。临时 Root 覆盖刷入后会自动拉起守护，也可在 App 设置页点「启用模块」或执行 ctl.sh enable 立即生效。'],
+  ['game', '打游戏时帧率/刷新率如何管理？（旧版会锁 60 帧）', 'v3.0.0 起显示围栏默认关闭、由用户选择：默认不强制接管刷新率，交还 HyperOS 系统策略，避免与系统冲突锁 60 帧；如需游戏期间重申 120Hz 并顶住 Joyose/PowerKeeper 压帧，可在管理器 App 中自行开启围栏/「游戏显示硬锁」。CPU 频率交给原厂温控与稳帧档协同管理，不再硬顶。'],
+  ['game', '为什么手动锁成均衡 / 省电后，进游戏不会自动切性能？', '手动锁定档位会覆盖自动场景引擎。在调试页把档位切回「自动」，前台识别到游戏才会自动拉满性能档。'],
+  ['power', '为什么游戏中温控不会因为 5G 基带误降频？', 'HyperServo 将 CPU / SoC 多温区口径与全量传感器口径分开：日常温控仅看芯片主热点（日常 78°C、游戏放宽至 90°C），100°C 才触发全量传感器安全兜底。'],
+  ['install', '模块被自动停用了怎么恢复？', 'v2.0.9 及更早版本在部分环境下可能误触发连续开机保护。刷入新版会自动清除停用标记并补齐启动自愈；也可在 App 设置页点「启用模块」或执行 ctl.sh enable 立即恢复。'],
+  ['install', '升级 App 后 LSPosed 作用域要重选吗？', '需要。v3.0.0 起 App 包名改为 com.hyperservo.app（全新 App，不覆盖旧版），请在 LSPosed 中勾选新包名及「系统框架（android）」作用域，FgHook 即可生效；不勾选也能自动回退兼容模式。'],
+  ['install', '如何彻底还原所有修改？', '在设置页点击「还原全部改动」，或执行 ctl.sh restore，系统会自动写回 backup.tsv 与 settings.bak 中的原值，并清除刷新率锁定。'],
+  ['install', '旧版（k70u_smartgov）怎么升级到 v3.0.0？', '先在旧 App 导出配置，禁用旧模块，再刷新模块（id hyperservo）、装新 App（com.hyperservo.app）并导入配置。新旧模块不要同时开启，两个守护会抢节点。'],
+  ['power', '旁路供电 / 充电上限保护去哪了？', '已永久移除。v3.0.0 起不再提供旁路供电与充电上限，旧配置里的相关键会被忽略并恒为 0，还原侧仍会清理旧残留。'],
+  ['power', '日常为什么常驻省电档？', '有意设计：日常省电常驻、CPU 负载升高自动升均衡，均衡 GPU 上限默认 70%，微信抖音流畅的同时显著降低亮屏功耗；可在 App 里按需调整。'],
+  ['game', '显示围栏为什么默认关闭？', 'v3.0.0 起围栏（刷新率/Joyose 联动、游戏显示硬锁）默认关闭，由用户自主选择：默认交还系统显示策略以减少与 HyperOS 的冲突；需要游戏高刷护航时，在管理器 App 中自行开启即可。']
 ];
-var faqBox = document.getElementById('faqList'), items = [];
-FAQS.forEach(function (it, idx) {
-  var w = document.createElement('div'); w.className = 'faq-item' + (idx === 0 ? ' open' : '');
-  var q = document.createElement('div'); q.className = 'faq-q';
-  var no = document.createElement('span'); no.className = 'faq-no'; no.textContent = String(idx + 1);
-  var ttl = document.createElement('span'); ttl.className = 'ttl'; ttl.textContent = it[0];
-  var arr = document.createElement('span'); arr.className = 'arrow'; arr.textContent = idx === 0 ? '−' : '+';
-  q.appendChild(no); q.appendChild(ttl); q.appendChild(arr);
-  var a = document.createElement('div'); a.className = 'faq-a'; a.textContent = it[1];
-  w.appendChild(q); w.appendChild(a);
-  w.addEventListener('click', function () { var o = w.classList.toggle('open'); arr.textContent = o ? '−' : '+'; syncBtn(); });
-  faqBox.appendChild(w); items.push({ el: w, arr: arr });
-});
-var bToggle = document.getElementById('bFaqToggle');
-function syncBtn() { bToggle.textContent = items.every(function (x) { return x.el.classList.contains('open'); }) ? '全部收起' : '全部展开'; }
-bToggle.addEventListener('click', function () {
-  var all = items.every(function (x) { return x.el.classList.contains('open'); });
-  items.forEach(function (x) { x.el.classList.toggle('open', !all); x.arr.textContent = !all ? '−' : '+'; });
-  syncBtn();
-});
+function initFaq() {
+  var faqBox = document.getElementById('faqList');
+  var searchEl = document.getElementById('faqSearch');
+  var catBtns = document.querySelectorAll('#faqCats button');
+  var bToggle = document.getElementById('bFaqToggle');
+  if (!faqBox) return;
+  var curCat = 'all', curKw = '', items = [];
+  function syncBtn() {
+    if (!bToggle) return;
+    bToggle.textContent = items.length && items.every(function (x) { return x.el.classList.contains('open'); }) ? '全部收起' : '全部展开';
+  }
+  function render() {
+    faqBox.innerHTML = ''; items = [];
+    var kw = curKw.trim().toLowerCase();
+    var filtered = FAQS.filter(function (it) {
+      if (curCat !== 'all' && it[0] !== curCat) return false;
+      if (kw && (it[1] + ' ' + it[2]).toLowerCase().indexOf(kw) < 0) return false;
+      return true;
+    });
+    if (!filtered.length) {
+      faqBox.innerHTML = '<div class="empty-hint">未找到匹配的问题，试试换个关键词或切换分类。</div>';
+      syncBtn(); return;
+    }
+    filtered.forEach(function (it, idx) {
+      var w = document.createElement('div'); w.className = 'faq-item' + (idx === 0 ? ' open' : '');
+      var q = document.createElement('div'); q.className = 'faq-q';
+      var no = document.createElement('span'); no.className = 'faq-no'; no.textContent = String(idx + 1);
+      var ttl = document.createElement('span'); ttl.className = 'ttl'; ttl.textContent = it[1];
+      var arr = document.createElement('span'); arr.className = 'arrow'; arr.textContent = idx === 0 ? '−' : '+';
+      q.appendChild(no); q.appendChild(ttl); q.appendChild(arr);
+      var a = document.createElement('div'); a.className = 'faq-a'; a.textContent = it[2];
+      w.appendChild(q); w.appendChild(a);
+      w.addEventListener('click', function () { var o = w.classList.toggle('open'); arr.textContent = o ? '−' : '+'; syncBtn(); });
+      faqBox.appendChild(w); items.push({ el: w, arr: arr });
+    });
+    syncBtn();
+  }
+  if (bToggle) bToggle.addEventListener('click', function () {
+    var all = items.length && items.every(function (x) { return x.el.classList.contains('open'); });
+    items.forEach(function (x) { x.el.classList.toggle('open', !all); x.arr.textContent = !all ? '−' : '+'; });
+    syncBtn();
+  });
+  if (searchEl) searchEl.addEventListener('input', function () { curKw = searchEl.value; render(); });
+  Array.prototype.forEach.call(catBtns, function (btn) {
+    btn.addEventListener('click', function () {
+      Array.prototype.forEach.call(catBtns, function (x) { x.classList.remove('on'); });
+      btn.classList.add('on'); curCat = btn.dataset.cat; render();
+    });
+  });
+  render();
+}
+initFaq();
 </script>
 </body>
 </html>

@@ -5,27 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>更新日志 — HyperServo</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="style.css?v=7">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <div class="nav-wrap">
   <nav class="nav">
     <a class="brand" href="index.html">
-      <span class="brand-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
-      HyperServo <small>v2.3.4</small>
+      <span class="brand-ic"><svg width="32" height="32" viewBox="0 0 48 48" fill="none"><path d="M34 13H22A6 6 0 0 0 22 25H26A6 6 0 0 1 26 37H14" stroke="#FFFFFF" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      HyperServo <small>v3.0.0 正式版</small>
     </a>
     <div class="nav-links"><a href="index.html">首页</a><a href="guide.html">使用教程</a><a href="changelog.html" class="act">更新日志</a><a href="faq.html">常见问题</a></div>
-    <button class="icon-btn" id="bTheme" title="切换深浅色" aria-label="切换主题">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-    </button>
+    <button class="icon-btn" id="bTheme" title="切换主题" aria-label="切换主题"></button>
   </nav>
   <div class="mob-nav"><a href="index.html">首页</a><a href="guide.html">使用教程</a><a href="changelog.html" class="act">更新日志</a><a href="faq.html">常见问题</a></div>
 </div>
 <main class="wrap">
-<div class="page-hd"><h1>更新日志</h1><p>模块与 HyperServo Manager 管理器版本演进记录</p></div>
-<section class="log-list">
-  <div class="log-item"><div class="log-ver latest">v2.3.4</div><div class="log-body"><h3>守护竞态修复 · 节点读取加固 · 更名 HyperServo · 配套 Manager v1.3.4</h3><p><b>守护与节点</b>：修复守护重启竞态（清理死进程残留 <code>scened.lock</code>、旧守护卡死复核强杀、等待窗口加长）；节点读取加固（<code>read</code> 失败 <code>head -n 1</code> 兜底，只写节点空读判定 <code>writeonly</code> 如实返回）。<b>品牌</b>：产品更名为 <b>HyperServo</b>（原 K70U SmartGov），包名与模块 id 保持不变、覆盖升级无缝。<b>配套 Manager v1.3.4</b>：移动端触控优化 + reload 命令串行队列 <code>enqueueReloadExec</code> 防并发竞态。</p></div></div>
+<div class="page-hd"><h1>更新日志</h1><p>模块与 HyperServo Manager 管理器完整版本演进记录</p></div>
+<div class="toolbar">
+  <div class="search-box">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input type="text" id="logSearch" placeholder="筛选版本或特性，如：Rust、FgHook、小蝶、围栏…">
+  </div>
+  <div class="filter-row" id="logEras">
+    <button class="filter-chip on" data-era="all">全部版本</button>
+    <button class="filter-chip" data-era="v3">v3.x Rust 时代</button>
+    <button class="filter-chip" data-era="v23">v2.3.x 稳定加固</button>
+    <button class="filter-chip" data-era="v20">v2.0–2.2 演进</button>
+  </div>
+</div>
+<section class="log-list" id="logList">
+  <div class="log-item hero-log" data-era="v3"><div class="log-ver latest">v3.0.0</div><div class="log-body"><h3>正式版 · Rust 守护 · 全改名 · 通用化 · 配套 App v3.0.0</h3><div class="log-pills"><span>Rust 原生守护</span><span>双平台通用</span><span>81 项配置契约</span><span>围栏默认关闭</span></div><p><b>Rust 守护</b>：调度/调参/遥测迁入 Rust 原生守护，保存热重载不重启，看门狗区分崩溃与主动停用；围栏/Joyose/刷新率联动仍由 Shell 负责。<b>通用化</b>：Xiaomi / Redmi / POCO 通用，天玑与骁龙双平台，适配 HyperOS（含 HyperOS 4），不支持功能自动置灰、缺失节点让位，含冲突模块检测。<b>省电默认</b>：日常省电常驻、负载升高自动升均衡，均衡 GPU 上限 70%，流畅与续航兼顾。<b>旁路移除</b>：旁路供电 / 充电上限保护已删除，旧配置相关键忽略并恒为 0。<b>围栏默认关</b>：游戏显示围栏（刷新率/Joyose 联动）默认关闭，不强制接管显示策略，由用户在 App 中自行选择开启。<b>全改名</b>：模块 id 改为 <code>hyperservo</code>、App 包名改为 <code>com.hyperservo.app</code>，全新模块与新 App，不覆盖旧版。</p></div></div>
+<div class="log-item"><div class="log-ver">v2.3.4</div><div class="log-body"><h3>守护竞态修复 · 节点读取加固 · 更名 HyperServo · 配套 Manager v1.3.4</h3><p><b>守护与节点</b>：修复守护重启竞态（清理死进程残留 <code>scened.lock</code>、旧守护卡死复核强杀、等待窗口加长）；节点读取加固（<code>read</code> 失败 <code>head -n 1</code> 兜底，只写节点空读判定 <code>writeonly</code> 如实返回）。<b>品牌</b>：产品更名为 <b>HyperServo</b>（原 K70U SmartGov），当时包名与模块 id 保持不变（v3.0.0 起已全改，见最新条目）。<b>配套 Manager v1.3.4</b>：移动端触控优化 + reload 命令串行队列 <code>enqueueReloadExec</code> 防并发竞态。</p></div></div>
   <div class="log-item"><div class="log-ver">v2.3.3</div><div class="log-body"><h3>系统省电防焊死守卫补齐 · FgHook dual-hook · 配套 Manager v1.3.3</h3><p><b>省电守卫</b>：补齐防 60 焊死四环节——<code>sys_powersave_on</code> 三探针（低电量 + HyperOS 省电 + 超级省电）、ctl 写入让位（apply_refresh / perf_fence）、防脏备份 <code>is_refresh_setting_key</code>、<code>saver_guard_tick</code> 退出沿自动恢复（失败重试保留 <code>saver.active</code>）。<b>配套 Manager v1.3.3</b>：FgHook dual-hook（setState + setResumedActivity 双挂）；备份导出回退与版本兜底修复。</p></div></div>
   <div class="log-item"><div class="log-ver">v2.3.2</div><div class="log-body"><h3>省电防焊死守卫回归 · powersave 快照完善 · 配套 Manager v1.3.2</h3><p>补回系统省电防 60 焊死守卫（省电感知 / 防脏备份 / 还原暂缓 / 退出沿恢复 / <code>perf_fence</code> 让位）；powersave 档完整快照与恢复四项刷新率 + 解 SF 锁；温控 45°C 即时回差；分应用锁步长优化。配套 Manager v1.3.2：PNG 多密度图标、启动屏、相册选择器；FgHook 亮屏心跳改用 <code>PowerManager.isInteractive</code>；Android 8/9 备份导出回退应用专属目录。</p></div></div>
   <div class="log-item"><div class="log-ver">v2.3.1</div><div class="log-body"><h3>小蝶桌宠 · 恢复与卸载加固 · 配套 Manager v1.3.1</h3><p><b>恢复与卸载</b>：恢复失败输出精准摘要（如实标注未还原节点，不误报「全部还原成功」）；节点只写不盲写（路径校验 + 写后回读）；<code>uninstall</code> 跳过内核节点、只清模块自身键，绝不碰系统设置。<b>配套 Manager v1.3.1</b>：像素风小蝶桌宠上线（待机 / 挥手 / 跳跃 / 坐 / 趴 / 睡 / 比心 / 工作 8 动作，hero / dock / float 三模式，可拖拽、夜间模式）；桥接安全加固补全（启动环境探针白名单修正、FgHook 亮屏 60s 心跳保活、<code>openRootManager</code> 白名单拉起 Root 管理器、外链 http/https 校验、全部 JS 桥接 <code>isTrustedPage</code> 校验、Android 8/9 备份导出回退应用专属目录）。</p></div></div>
@@ -54,20 +65,66 @@
 <footer>
   <div class="ft-stats" id="ftStats">
     <span>总下载量 <b id="ftDl">—</b></span>
-    <span>最新版本 <b id="ftVer">—</b></span>
+    <span>最新版本 <b id="ftVer">v3.0.0</b></span>
     <span>访问量 <b id="ftPv">—</b></span>
   </div>
   <div class="ft-row">
-    <div>HyperServo · 专为 Redmi K70 至尊版打造 · 原作者 酷安@神策ovo</div>
+    <div>HyperServo · Xiaomi / Redmi / POCO 通用 · 原作者 酷安@神策ovo</div>
     <div class="ft-links">
-      <a href="https://github.com/leaves-body/K70U-SmartGov" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://github.com/leaves-body/K70U-SmartGov/releases" target="_blank" rel="noopener">Releases</a>
-      <a href="https://github.com/leaves-body/K70U-SmartGov/issues" target="_blank" rel="noopener">反馈问题</a>
+      <a href="https://github.com/leaves-body/HyperServo" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/leaves-body/HyperServo/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/leaves-body/HyperServo/issues" target="_blank" rel="noopener">反馈问题</a>
     </div>
   </div>
 </footer>
+<button class="back-top" id="bTop" title="返回顶部" aria-label="返回顶部"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg></button>
 <div class="toast" id="toast"></div>
 </main>
-<script src="common.js?v=8"></script>
+<script src="common.js?v=9"></script>
+<script>
+function initChangelog() {
+  var list = document.getElementById('logList');
+  var searchEl = document.getElementById('logSearch');
+  var eraBtns = document.querySelectorAll('#logEras button');
+  if (!list) return;
+  var rows = Array.prototype.slice.call(list.querySelectorAll('.log-item'));
+  rows.forEach(function (r) {
+    if (!r.dataset.era) {
+      var v = (r.querySelector('.log-ver') || {}).textContent || '';
+      r.dataset.era = v.indexOf('v3.') === 0 ? 'v3' : (v.indexOf('v2.3') === 0 ? 'v23' : 'v20');
+    }
+  });
+  var curEra = 'all', curKw = '';
+  function applyFilter() {
+    var kw = curKw.trim().toLowerCase();
+    var shown = 0;
+    rows.forEach(function (r) {
+      var okEra = (curEra === 'all' || r.dataset.era === curEra);
+      var okKw = (!kw || r.textContent.toLowerCase().indexOf(kw) >= 0);
+      r.style.display = (okEra && okKw) ? '' : 'none';
+      if (okEra && okKw) shown++;
+    });
+    var empty = list.querySelector('.empty-hint');
+    if (shown === 0) {
+      if (!empty) {
+        empty = document.createElement('div');
+        empty.className = 'empty-hint';
+        empty.textContent = '没有匹配的更新记录，试试其他关键词。';
+        list.appendChild(empty);
+      }
+    } else if (empty) {
+      empty.remove();
+    }
+  }
+  if (searchEl) searchEl.addEventListener('input', function () { curKw = searchEl.value; applyFilter(); });
+  Array.prototype.forEach.call(eraBtns, function (btn) {
+    btn.addEventListener('click', function () {
+      Array.prototype.forEach.call(eraBtns, function (x) { x.classList.remove('on'); });
+      btn.classList.add('on'); curEra = btn.dataset.era; applyFilter();
+    });
+  });
+}
+initChangelog();
+</script>
 </body>
 </html>

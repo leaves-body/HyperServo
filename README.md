@@ -3,24 +3,26 @@
 
   <h1>HyperServo</h1>
 
-  <p><b>HyperServo for Redmi K70 Ultra</b><br />
-可高度自适应的 Redmi K70 至尊版 · 智能场景调度模块</p>
+  <p><b>HyperServo for Xiaomi / Redmi / POCO</b><br />
+通用智能场景调度模块 · Rust 守护 · 天玑 / 骁龙</p>
 
   <p>
-    <a href="https://leaves-body.github.io/K70U-SmartGov/">官网</a>
+    <a href="README.en.md">English</a>
     ·
-    <a href="https://github.com/leaves-body/K70U-SmartGov/releases">Releases</a>
+    <a href="https://leaves-body.github.io/HyperServo/">官网</a>
     ·
-    <a href="https://github.com/leaves-body/K70U-SmartGov/issues">反馈</a>
+    <a href="https://github.com/leaves-body/HyperServo/releases">Releases</a>
+    ·
+    <a href="https://github.com/leaves-body/HyperServo/issues">反馈</a>
   </p>
 
   <p>
-    <a href="https://github.com/leaves-body/K70U-SmartGov/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/leaves-body/K70U-SmartGov?label=release&color=2f3640&labelColor=555" /></a>
-    <a href="https://github.com/leaves-body/K70U-SmartGov/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/leaves-body/K70U-SmartGov?label=stars&color=2f3640&labelColor=555" /></a>
-    <a href="https://github.com/leaves-body/K70U-SmartGov/issues"><img alt="issues" src="https://img.shields.io/github/issues/leaves-body/K70U-SmartGov?label=issues&color=2f3640&labelColor=555" /></a>
+    <a href="https://github.com/leaves-body/HyperServo/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/leaves-body/HyperServo?label=release&color=2f3640&labelColor=555" /></a>
+    <a href="https://github.com/leaves-body/HyperServo/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/leaves-body/HyperServo?label=stars&color=2f3640&labelColor=555" /></a>
+    <a href="https://github.com/leaves-body/HyperServo/issues"><img alt="issues" src="https://img.shields.io/github/issues/leaves-body/HyperServo?label=issues&color=2f3640&labelColor=555" /></a>
     <img alt="android" src="https://img.shields.io/badge/Android-14%2B-3ddc84?labelColor=555" />
     <img alt="root" src="https://img.shields.io/badge/Magisk%20KernelSU%20APatch-8b5cf6?labelColor=555" />
-    <img alt="version" src="https://img.shields.io/badge/version-v2.3.4-3277f6?labelColor=555" />
+    <img alt="version" src="https://img.shields.io/badge/version-v3.0.0-3277f6?labelColor=555" />
   </p>
 </div>
 
@@ -28,13 +30,14 @@
 
 ## 简介
 
-**HyperServo** 是面向 **Redmi K70 至尊版 / K70 Ultra / Xiaomi 14T Pro**（代号 `rothko`，MT6989 天玑 9300+，HyperOS）的智能场景调度模块。
+**HyperServo** 是面向 **Xiaomi / Redmi / POCO** 的通用智能场景调度模块（天玑 / 骁龙双平台，HyperOS 含 HyperOS 4），模块 id `hyperservo`，配套 App `com.hyperservo.app`，当前 **v3.0.0 正式版**。Rust 原生守护负责调度/调参/遥测，Shell 负责围栏/Joyose/刷新率联动（围栏默认关闭、由用户在 App 中自行选择开启），配置契约 81 项。
 Magisk / KernelSU / APatch 通用，全参数可一键还原。
 
-刷入即用、无需任何设置——模块会**自动识别你在干什么**（日常 / 游戏 / 息屏 / 夜间 / 低电量 / 过热 / 充电），实时在「均衡 / 省电 / 性能」三档间切换，**日常省电、游戏满血、过热自动降温**，全参数可还原，开机失败自动回滚，临时 Root 也安心。
+刷入即用、无需任何设置——模块会**自动识别你在干什么**（日常 / 游戏 / 息屏 / 夜间 / 低电量 / 过热 / 充电），实时在「均衡 / 省电 / 性能」三档间切换，**日常省电常驻、负载升均衡、游戏满血、过热自动降温**，全参数可还原，开机失败自动回滚，临时 Root 也安心。
 
-> 本模块为作者独立原创开发，专为 Redmi K70 至尊版深度定制，所有参数基于本机实测校准。
-> **不保证其他机型兼容。刷入前请备份。**
+> 本模块为作者独立原创开发，在 Redmi K70 至尊版实测校准并通用化适配。
+> **不支持的功能会自动置灰、缺失节点自动让位。刷入前请备份。**
+
 
 ## 为什么选它
 
@@ -44,9 +47,9 @@ Magisk / KernelSU / APatch 通用，全参数可一键还原。
 | **智能场景调度** | 三档自动切换 + 分应用策略，识别游戏 / 日常 / 息屏 / 夜间 / 低电量 / 过热 / 充电 |
 | **省电流畅兼得** | 日常轻负载压功耗、前台秒升频不卡顿，游戏满血输出，续航与流畅同时兼顾 |
 | **深度温控** | CPU / 电池分口径测温避免误降频，过热自动降档；充电温控（46°C 协同阈值）保护电池 |
-| **GPU 智能限频** | 省电档自动限频 45%、均衡档 85%、性能档满血，支持 MTK GED 后端 |
+| **GPU 智能限频** | 省电档自动限频 45%、均衡档 70%、性能档满血，天玑 GED / 骁龙 GPU 后端 |
 | **WebUI 轻量入口 + Manager** | 模块 WebUI 提供状态与应急入口；完整遥测、设置与诊断由 HyperServo Manager 管理器 App 提供 |
-| **安全可逆** | 全参数备份还原，开机失败 5 次自动回滚并保存现场快照，机型守卫防误刷，不动分区 |
+| **安全可逆** | 全参数备份还原，开机失败 5 次自动回滚并保存现场快照，能力探测与冲突模块检测，不动分区 |
 
 ## 它做什么
 
@@ -77,35 +80,43 @@ Magisk / KernelSU / APatch 通用，全参数可一键还原。
 ## 安全机制
 
 - **开机守卫**：连续 5 次开机未完成自动停用回滚，触发时保存现场快照 `log/guard-snapshot.log`
-- **机型守卫**：非 rothko 机型拒绝生效，误刷自动回滚
-- **备份还原**：全部写入前备份，`ctl.sh restore` 一键还原；卸载自动清理并还原充电 / PPM 节点
+- **通用适配**：按拓扑与节点能力探测适配，不支持功能置灰、缺失节点让位；冲突模块检测提醒
+- **备份还原**：全部写入前备份，`ctl.sh restore` 一键还原；卸载自动清理并还原全部改动
 - **写入白名单**：仅允许写入受支持的内核节点，拒绝异常路径
 
 ---
 
-## 下载
+## 下载（v3.0.0 正式版）
 
-- **调度模块**：[HyperServo-module.zip](https://github.com/leaves-body/K70U-SmartGov/releases/latest/download/HyperServo-module.zip) —— 直链下载，永远指向最新版
-- **管理器 App**：[HyperServo-Manager-app.apk](https://github.com/leaves-body/K70U-SmartGov/releases/latest/download/HyperServo-Manager-app.apk) —— 直链下载，Android 8.0+
+- **调度模块**：[HyperServo-module.zip](https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-module.zip) —— 直链下载，永远指向最新版
+- **管理器 App**：[HyperServo-Manager-app.apk](https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-Manager-app.apk) —— 直链下载，Android 8.0+
 ---
 
 ## 刷入方法
 
-1. 下载最新模块 ZIP（见上方「下载」直链，或 [Releases 页](https://github.com/leaves-body/K70U-SmartGov/releases)）
+1. 下载最新模块 ZIP（见上方「下载」直链，或 [Releases 页](https://github.com/leaves-body/HyperServo/releases)）
 2. 打开 Magisk / KernelSU / APatch → 模块 → 从本地安装，选择 ZIP
 3. 重启完成，**无需任何设置**，模块自动开始工作
 4. 在模块管理器点「打开 WebUI」查看状态与应急操作；完整设置请使用 HyperServo Manager 管理器 App
 
-> 覆盖升级直接刷入新版本 ZIP 即可，已有配置自动保留并增量迁移。
+> v3.0.0 起为全新模块 id 与 App 包名，不覆盖旧版：旧用户先在旧 App 导出配置、禁用旧模块（k70u_smartgov），再刷新模块、装新 App 并导入配置；新旧模块不要同时开启。同 id 版本之间覆盖刷入即可保留配置。旁路供电 / 充电上限保护已移除；显示围栏默认关闭，需要时在 App 中自行开启。
 > 停用/卸载会自动还原全部改动，不留残留。
 
 ---
 
 ## 更新日志
 
-### v2.3.4（当前版本）—— 守护竞态修复 · 节点读取加固 · 更名 HyperServo · 配套 Manager v1.3.4
+### v3.0.0（正式版，当前版本）—— Rust 守护 · 全改名 · 通用化 · 配套 App v3.0.0
+- **Rust 守护**：调度/调参/遥测迁入 Rust 原生守护，保存热重载不重启，看门狗区分崩溃与主动停用；围栏/Joyose/刷新率联动仍由 Shell 负责。
+- **通用化**：Xiaomi / Redmi / POCO 通用，天玑/骁龙双平台，适配 HyperOS（含 HyperOS 4），不支持功能自动置灰、缺失节点让位，冲突模块检测。
+- **省电默认**：日常省电常驻、负载升高自动升均衡，均衡 GPU 上限 70%。
+- **旁路移除**：旁路供电 / 充电上限保护已删除，旧配置相关键忽略并恒为 0。
+- **围栏默认关**：游戏显示围栏（刷新率/Joyose 联动）默认关闭，不强制接管显示策略，由用户在 App 中自行选择开启。
+- **全改名**：模块 id `hyperservo`、App `com.hyperservo.app`，全新模块与新 App，不覆盖旧版；旧用户禁用旧模块、旧 App 导出配置、新 App 导入，新旧不同开。契约 81 项。
+
+### v2.3.4—— 守护竞态修复 · 节点读取加固 · 更名 HyperServo · 配套 Manager v1.3.4
 - **守护与节点**：修复守护重启竞态（清理死进程残留 `scened.lock`、旧守护卡死复核强杀、等待窗口加长）；节点读取加固（`read` 失败 `head -n 1` 兜底，只写节点空读判定 `writeonly` 如实返回）。
-- **品牌**：产品更名为 **HyperServo**（原 K70U SmartGov），包名 `com.k70u.smartgov` 与模块 id `k70u_smartgov` 保持不变，覆盖升级无缝。
+- **品牌**：产品更名为 **HyperServo**（原 K70U SmartGov），当时包名与模块 id 保持不变（v3.0.0 起已全改，见上）。
 - **配套 Manager v1.3.4**：移动端触控优化（tap-highlight / touch-action）+ reload 命令串行队列（防并发 reload 竞态）。
 
 ### v2.3.3 —— 系统省电防焊死守卫补齐 · FgHook dual-hook · 配套 Manager v1.3.3
@@ -215,21 +226,21 @@ Magisk / KernelSU / APatch 通用，全参数可一键还原。
 ## 常用命令（su -c 执行）
 
 ```sh
-sh /data/adb/modules/k70u_smartgov/bin/ctl.sh status     # 查看状态
-sh /data/adb/modules/k70u_smartgov/bin/ctl.sh telemetry  # 输出 JSON 实时遥测
-sh /data/adb/modules/k70u_smartgov/bin/ctl.sh doctor     # 只读自检（核对适配）
-sh /data/adb/modules/k70u_smartgov/bin/ctl.sh cycle      # 循环切档（= Action 按钮）
-sh /data/adb/modules/k70u_smartgov/bin/ctl.sh apps list  # 查看分应用策略
-sh /data/adb/modules/k70u_smartgov/bin/ctl.sh apps set <包名> <performance|balanced|powersave>  # 给应用设档
-sh /data/adb/modules/k70u_smartgov/bin/ctl.sh restore    # 一键还原全部改动
-sh /data/adb/modules/k70u_smartgov/bin/ctl.sh disable    # 停用并还原
+sh /data/adb/modules/hyperservo/bin/ctl.sh status     # 查看状态
+sh /data/adb/modules/hyperservo/bin/ctl.sh telemetry  # 输出 JSON 实时遥测
+sh /data/adb/modules/hyperservo/bin/ctl.sh doctor     # 只读自检（核对适配）
+sh /data/adb/modules/hyperservo/bin/ctl.sh cycle      # 循环切档（= Action 按钮）
+sh /data/adb/modules/hyperservo/bin/ctl.sh apps list  # 查看分应用策略
+sh /data/adb/modules/hyperservo/bin/ctl.sh apps set <包名> <performance|balanced|powersave>  # 给应用设档
+sh /data/adb/modules/hyperservo/bin/ctl.sh restore    # 一键还原全部改动
+sh /data/adb/modules/hyperservo/bin/ctl.sh disable    # 停用并还原
 ```
 
 ---
 
 ## 注意事项
 
-- **仅适配 Redmi K70 至尊版（rothko）**，其他机型请勿刷入（模块带机型守卫，误刷自动回滚）。
+- **Xiaomi / Redmi / POCO 通用**（天玑 / 骁龙，HyperOS 含 HyperOS 4）；按拓扑与节点能力探测适配，不支持的功能自动置灰、缺失节点让位。
 - 刷入前建议备份；虽支持一键还原与开机回滚，仍请自担风险。
 - 与同类调度/温控模块**不要叠加使用**，避免参数互相覆盖；「满血充电」类模块可正常协同（充电温控阈值 46°C）。
 - 默认配置即为日常最优，普通用户无需改动任何设置。

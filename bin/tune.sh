@@ -4,7 +4,7 @@
 #  退出封顶时恢复首次写入前快照，避免无条件写硬件最大值覆盖 OEM 当前有效限制。
 # ==========================================================
 MODDIR=${0%/*}
-export K70U_ROOT=$(dirname "$MODDIR")
+export HYPERSERVO_ROOT=$(dirname "$MODDIR")
 . "$MODDIR/common.sh"
 
 # v2.1.11：并发应用互斥锁，防止守护进程 apply 与 App 手动切档并发互踩临时文件
@@ -63,7 +63,7 @@ fi
 
 P=$1
 case "$P" in
-  balanced|powersave|performance|game_sustain|boot) ;;
+  balanced|powersave|performance|game_sustain|deep_sleep|boot) ;;
   *) P=balanced ;;
 esac
 [ "$P" = "boot" ] && P=balanced
@@ -76,7 +76,7 @@ if ! device_ok; then
 fi
 
 # ---- 簇发现与严格拓扑校验（v2.2.6）：要求 3 个不重叠且频点可区分的独立簇 ----
-CPUBASE=${SMARTGOV_CPUBASE:-/sys/devices/system/cpu/cpufreq}
+CPUBASE=${HYPERSERVO_CPUBASE:-/sys/devices/system/cpu/cpufreq}
 PLIST=$RUNDIR/policies.tmp.$$
 : > "$PLIST" 2>/dev/null
 CPU_TOPO_OK=0
@@ -121,7 +121,7 @@ for p in "$CPUBASE"/policy[0-9]*; do
   [ -d "$p" ] || continue
   _pol_cnt=$((_pol_cnt + 1))
   IFS= read -r f < "$p/cpuinfo_max_freq" 2>/dev/null || f=''
-  f=${f%%$'\r'*}
+  f=${f%%${_CR}*}
   case "$f" in
     ''|*[!0-9]*) _topo_err="unreadable_max_freq:${p##*/}"; break ;;
   esac
@@ -131,10 +131,10 @@ for p in "$CPUBASE"/policy[0-9]*; do
   if [ -r "$p/related_cpus" ]; then
     IFS= read -r _rcpus < "$p/related_cpus" 2>/dev/null || _rcpus=''
   fi
-  _rcpus=${_rcpus%%$'\r'*}
+  _rcpus=${_rcpus%%${_CR}*}
   if [ -z "$_rcpus" ] && [ -r "$p/affected_cpus" ]; then
     IFS= read -r _rcpus < "$p/affected_cpus" 2>/dev/null || _rcpus=''
-    _rcpus=${_rcpus%%$'\r'*}
+    _rcpus=${_rcpus%%${_CR}*}
   fi
   _exp=$(_expand_cpu_list "$_rcpus") || { _topo_err="empty_or_bad_cpus:${p##*/}"; break; }
   for _cid in $_exp; do
@@ -146,29 +146,36 @@ for p in "$CPUBASE"/policy[0-9]*; do
   printf '%s %s\n' "$f" "$p" >> "$PLIST"
 done
 
+# v2.4.5：支持 2/3/4 簇自适应拓扑（兼容骁龙 8 Elite 双簇、天玑 9300+/9400 三簇、骁龙 8 Gen 3 四簇）
 if [ -n "$_topo_err" ]; then
   CPU_TOPO_OK=0
   CPU_TOPO_REASON=$_topo_err
-elif [ "$_pol_cnt" -ne 3 ]; then
+elif [ "$_pol_cnt" -lt 2 ] || [ "$_pol_cnt" -gt 4 ]; then
   CPU_TOPO_OK=0
-  CPU_TOPO_REASON="policy_count_${_pol_cnt}_expect_3"
+  CPU_TOPO_REASON="policy_count_${_pol_cnt}_expect_2_to_4"
 else
   sort -n "$PLIST" > "$PLIST.s" 2>/dev/null && mv -f "$PLIST.s" "$PLIST"
-  _f1=$(sed -n '1p' "$PLIST" 2>/dev/null | awk '{print $1}')
+  _f_low=$(sed -n '1p' "$PLIST" 2>/dev/null | awk '{print $1}')
   EFF=$(sed -n '1p' "$PLIST" 2>/dev/null | awk '{print $2}')
-  _f2=$(sed -n '2p' "$PLIST" 2>/dev/null | awk '{print $1}')
-  BIG=$(sed -n '2p' "$PLIST" 2>/dev/null | awk '{print $2}')
-  _f3=$(sed -n '3p' "$PLIST" 2>/dev/null | awk '{print $1}')
-  PRI=$(sed -n '3p' "$PLIST" 2>/dev/null | awk '{print $2}')
-  if [ -z "$EFF" ] || [ -z "$BIG" ] || [ -z "$PRI" ] || [ "$EFF" = "$BIG" ] || [ "$BIG" = "$PRI" ] || [ "$EFF" = "$PRI" ]; then
+  _f_high=$(sed -n "${_pol_cnt}p" "$PLIST" 2>/dev/null | awk '{print $1}')
+  PRI=$(sed -n "${_pol_cnt}p" "$PLIST" 2>/dev/null | awk '{print $2}')
+  BIG=''
+  if [ "$_pol_cnt" -eq 3 ]; then
+    BIG=$(sed -n '2p' "$PLIST" 2>/dev/null | awk '{print $2}')
+  elif [ "$_pol_cnt" -eq 4 ]; then
+    _b1=$(sed -n '2p' "$PLIST" 2>/dev/null | awk '{print $2}')
+    _b2=$(sed -n '3p' "$PLIST" 2>/dev/null | awk '{print $2}')
+    BIG="$_b1 $_b2"
+  fi
+  if [ -z "$EFF" ] || [ -z "$PRI" ] || [ "$EFF" = "$PRI" ]; then
     CPU_TOPO_OK=0
     CPU_TOPO_REASON="duplicate_or_missing_policy"
-  elif [ "${_f1:-0}" -ge "${_f2:-0}" ] || [ "${_f2:-0}" -ge "${_f3:-0}" ]; then
+  elif [ "${_f_low:-0}" -ge "${_f_high:-0}" ]; then
     CPU_TOPO_OK=0
-    CPU_TOPO_REASON="indistinguishable_freq:${_f1:-0}_${_f2:-0}_${_f3:-0}"
+    CPU_TOPO_REASON="indistinguishable_freq:${_f_low:-0}_${_f_high:-0}"
   else
     CPU_TOPO_OK=1
-    CPU_TOPO_REASON="ok:${EFF##*/}/${BIG##*/}/${PRI##*/}"
+    CPU_TOPO_REASON="ok(${_pol_cnt}c):${EFF##*/}/${PRI##*/}"
   fi
 fi
 
@@ -177,9 +184,33 @@ if [ "$CPU_TOPO_OK" != "1" ]; then
   warn_always "CPU 拓扑校验失败($CPU_TOPO_REASON): 跳过 CPU 限频、A720 地板与 cpuset 绑定（不猜簇、不误写）"
 fi
 
+_pol_cidx() {
+  _pc_p=$1
+  _pc_i=0
+  if [ -f "$PLIST" ]; then
+    while read -r _pc_f _pc_dir; do
+      if [ "$_pc_dir" = "$_pc_p" ]; then
+        printf '%s' "$_pc_i"
+        return 0
+      fi
+      _pc_i=$((_pc_i + 1))
+    done < "$PLIST"
+  fi
+  return 1
+}
+
+# 切档失败总账提前初始化：PPM_LOCK 关闭时的解除失败也要计入本趟结果，
+# 不能被下方 apply_pol 段的初始化清掉后假报成功。
+_TUNE_FAIL=0
 if ! is_on "$(cfg_get PPM_LOCK 1)"; then
-  if [ -s "$RUNDIR/ppm.saved" ] || mine_get "ppm.0" >/dev/null 2>&1 || mine_get "ppm.1" >/dev/null 2>&1 || mine_get "ppm.2" >/dev/null 2>&1; then
+  if [ -s "$RUNDIR/ppm.saved" ] || mine_get "ppm.0" >/dev/null 2>&1 || mine_get "ppm.1" >/dev/null 2>&1 || mine_get "ppm.2" >/dev/null 2>&1 || mine_get "ppm.3" >/dev/null 2>&1; then
     ppm_restore
+    _ppm_rc=$?
+    # rc=2 节点不存在/不可读让位（已每 boot 只记一次），不计切档失败
+    if [ "$_ppm_rc" -ne 0 ] && [ "$_ppm_rc" -ne 2 ]; then
+      warn_always "PPM_LOCK 关闭但 PPM 硬锁解除未确认（pending，保留 mine/快照待重试），本趟切档记部分失败"
+      _TUNE_FAIL=1
+    fi
   fi
 fi
 
@@ -218,7 +249,7 @@ cap_pct() {
   [ "$pct" -ge 100 ] && { release_cap "$p"; return 0; }
   [ "$pct" -le 0 ] && return 0
   IFS= read -r hwmax < "$p/cpuinfo_max_freq" 2>/dev/null || return 0
-  hwmax=${hwmax%%$'\r'*}
+  hwmax=${hwmax%%${_CR}*}
   case "$hwmax" in ''|*[!0-9]*) return 0 ;; esac
   target=$((hwmax * pct / 100))
   [ "$floor_khz" -gt 0 ] && [ "$target" -lt "$floor_khz" ] && target=$floor_khz
@@ -231,7 +262,7 @@ cap_pct() {
     [ "$best" -gt 0 ] && target=$best
   fi
   IFS= read -r cur < "$p/scaling_max_freq" 2>/dev/null || return 0
-  cur=${cur%%$'\r'*}
+  cur=${cur%%${_CR}*}
   case "$cur" in ''|*[!0-9]*) return 0 ;; esac
   [ "$target" -gt "$hwmax" ] && target=$hwmax
   _mkey="cpu.${p##*/}"
@@ -261,7 +292,7 @@ cap_pct() {
     # 内核钳位：若实读值有效且确实比写前降低了（说明是我方写入后被内核吸附），按实读值记账归属防止焊死；
     # 若与写前相同或已被原厂压得更低，则按让位返回 2 不冒领归属。
     case "$_W_GOT" in
-      ''|*[!0-9]*) return 1 ;;
+      ''|*[!0-9]*) return 2 ;;
     esac
     if [ "$_W_GOT" -gt 0 ] && [ "$_W_GOT" -lt "$cur" ]; then
       mine_set "$_mkey" "$_W_GOT"
@@ -269,13 +300,15 @@ cap_pct() {
     fi
     return 2
   fi
-  return 1
+  # v2.4.5：节点不可写/受原厂温控或 SELinux 保护时按让位处理，绝不卡死切档导致锁死在性能档
+  warn_always "CPU 让位: ${p##*/} 节点不可写/受系统保护，保持当前上限 $((cur / 1000))MHz"
+  return 2
 }
 
 gov_dir() {
   _p=$1
   IFS= read -r _g < "$_p/scaling_governor" 2>/dev/null || _g=''
-  _g=${_g%%$'\r'*}
+  _g=${_g%%${_CR}*}
   for _d in "$_p/$_g" "$_p/sugov_ext" "$_p/schedutil" "$_p/sched_pixel"; do
     [ -n "$_d" ] && [ -d "$_d" ] && { printf '%s' "$_d"; return 0; }
   done
@@ -289,14 +322,14 @@ release_cap() {
   _force_ppm=${2:-0}
   _rkey="cpu.${_p##*/}"
   IFS= read -r _rcur < "$_p/scaling_max_freq" 2>/dev/null || _rcur=''
-  _rcur=${_rcur%%$'\r'*}
+  _rcur=${_rcur%%${_CR}*}
   IFS= read -r _rhw < "$_p/cpuinfo_max_freq" 2>/dev/null || _rhw=''
-  _rhw=${_rhw%%$'\r'*}
+  _rhw=${_rhw%%${_CR}*}
   _rmine=$(mine_get "$_rkey" 2>/dev/null) || _rmine=''
   if [ -n "$_rmine" ]; then
     if [ -z "$_rcur" ] || [ "$_rcur" != "$_rmine" ]; then
       warn_always "放宽让位: ${_p##*/} 当前(${_rcur:-不可读})与我方记录($_rmine)不一致，原厂限制优先"
-      mine_del "$_rkey"
+      mine_del "$_rkey"; mine_del "floor.${_p##*/}"
       return 0
     fi
   elif [ "$_force_ppm" != "1" ] && [ -n "$_rcur" ]; then
@@ -335,13 +368,24 @@ release_cap() {
     warn_always "放宽跳过: ${_p##*/} 目标 $_rtgt 低于当前 $_rcur，避免反向下调"
     return 0
   fi
-  w "$_p/scaling_max_freq" "$_rtgt"
-  _rel_wrc=$?
-  if [ "$_rel_wrc" -ne 0 ]; then
-    warn_always "放宽写入失败: ${_p##*/} 目标 $_rtgt (rc=$_rel_wrc)，保留归属记录以便重试"
-    return 1
+  _rel_wrc=0
+  w "$_p/scaling_max_freq" "$_rtgt" || _rel_wrc=$?
+  if [ "$_rel_wrc" -eq 2 ]; then
+    case "$_W_GOT" in
+      ''|*[!0-9]*)
+        warn_always "放宽钳位: ${_p##*/} 目标 $_rtgt 被内核钳位且回读无效，保留原归属记录"
+        ;;
+      *)
+        mine_set "$_rkey" "$_W_GOT"
+        warn_always "放宽钳位: ${_p##*/} 目标 $_rtgt 被内核钳位至 $_W_GOT，已同步归属记录"
+        ;;
+    esac
+    return 0
+  elif [ "$_rel_wrc" -ne 0 ]; then
+    warn_always "放宽让位: ${_p##*/} 目标 $_rtgt 写入受限 (rc=$_rel_wrc)，保持当前上限与归属记录"
+    return 0
   fi
-  mine_del "$_rkey"
+  mine_del "$_rkey"; mine_del "floor.${_p##*/}"
   return 0
 }
 
@@ -349,24 +393,136 @@ release_cap() {
 uncap_freq() { release_cap "$1"; }
 
 # ---- 1. CPU：分簇 rate limit（仅省电档）+ 软性频率封顶 ----
+# ultra 状态整趟只判一次（cfg_get 子 shell 不在每簇重复跑）
+_ULTRA_PS=0
+powersave_ultra_active && _ULTRA_PS=1
+# A720 floor 豁免谓词：deep_sleep / powersave_ultra 全路径豁免（apply_pol 内
+# floor 与下方独立硬下限块共用同一口径，防第二路径把深睡 eff 抬回 1.4GHz）
+_floor_exempt() {
+  [ "$P" = "deep_sleep" ] || [ "${_ULTRA_PS:-0}" = "1" ]
+}
+# 各簇封顶百分比（结果入 $_PCT_ROLE）：apply_pol 与跨簇护栏上限表共用，
+# 保证护栏算的上限与实际下发的 PCT 永远同口径。
+# 百分比封顶（天玑9300+ 全大核实测调校，来自 Soc 能效曲线数据）
+# v2.0.7 流畅度回调：v2.0.6 封顶太狠（BIG 55%/PRI 50%），打字键盘都卡——
+# 输入弹字、自动补全都是突发负载，1.5GHz 吃不住。回调到中间值：
+# 比 v2.0.5 省电（仍收 8-35%），比 v2.0.6 流畅（多留 300-500MHz 余量）。
+_pct_for_role() {
+  case "$P:$1" in
+    game_sustain:eff)
+      # 2 簇芯片（如骁龙 8 Elite 6+2）无传统小核簇，低频簇实为性能大核簇，按中核比例控频避免倒挂
+      if [ "$_pol_cnt" -eq 2 ]; then _PCT_ROLE=$(num "$(cfg_get GAME_SUSTAIN_MID_PCT 95)"); else _PCT_ROLE=$(num "$(cfg_get GAME_SUSTAIN_LITTLE_PCT 100)"); fi
+      ;;
+    game_sustain:big)   _PCT_ROLE=$(num "$(cfg_get GAME_SUSTAIN_MID_PCT 95)") ;;
+    game_sustain:prime) _PCT_ROLE=$(num "$(cfg_get GAME_SUSTAIN_BIG_PCT 90)") ;;
+    balanced:eff)
+      if [ "$_pol_cnt" -eq 2 ]; then _PCT_ROLE=$(num "$(cfg_get BAL_PCT_MID 65)"); else _PCT_ROLE=$(num "$(cfg_get BAL_PCT_LITTLE 92)"); fi
+      ;;
+    balanced:big)     _PCT_ROLE=$(num "$(cfg_get BAL_PCT_MID 65)") ;;
+    balanced:prime)   _PCT_ROLE=$(num "$(cfg_get BAL_PCT_BIG 60)") ;;
+    deep_sleep:eff)   _PCT_ROLE=30 ;;
+    deep_sleep:big)   _PCT_ROLE=1 ;;
+    deep_sleep:prime) _PCT_ROLE=1 ;;
+    powersave:eff)
+      if [ "$_pol_cnt" -eq 2 ]; then
+        if [ "$_ULTRA_PS" = "1" ]; then _PCT_ROLE=40; else _PCT_ROLE=$(num "$(cfg_get POW_PCT_MID 50)"); fi
+      else
+        if [ "$_ULTRA_PS" = "1" ]; then _PCT_ROLE=60; else _PCT_ROLE=$(num "$(cfg_get POW_PCT_LITTLE 80)"); fi
+      fi
+      ;;
+    powersave:big)
+      if [ "$_ULTRA_PS" = "1" ]; then _PCT_ROLE=40; else _PCT_ROLE=$(num "$(cfg_get POW_PCT_MID 50)"); fi
+      ;;
+    powersave:prime)
+      if [ "$_ULTRA_PS" = "1" ]; then _PCT_ROLE=35; else _PCT_ROLE=$(num "$(cfg_get POW_PCT_BIG 45)"); fi
+      ;;
+    *)                _PCT_ROLE=100 ;;
+  esac
+  case "$_PCT_ROLE" in ''|*[!0-9]*) _PCT_ROLE=100 ;; esac
+  [ "$_PCT_ROLE" -gt 100 ] && _PCT_ROLE=100
+  return 0
+}
+# 跨簇护栏上限表：按 PLIST 顺序（hwmax 升序）算每簇封顶 kHz，存 "idx:cap" 串。
+# PCT>=100 或 PCT<=0（不限封）按 hwmax 计；deep_sleep 不建表（eff 是深睡唯一
+# 留守簇、big/prime 压到 1% 是有意倒挂，护栏不适用）。
+_CLUSTER_CAPS=''
+_cluster_caps_build() {
+  _CLUSTER_CAPS=''
+  [ "$P" = "deep_sleep" ] && return 0
+  [ "$CPU_TOPO_OK" = "1" ] && [ -f "$PLIST" ] || return 0
+  _cc_i=0
+  while read -r _cc_hw _cc_dir; do
+    case "$_cc_hw" in ''|*[!0-9]*) _cc_i=$((_cc_i + 1)); continue ;; esac
+    if [ "$_cc_i" -eq 0 ]; then _cc_role=eff
+    elif [ "$_cc_i" -eq $((_pol_cnt - 1)) ]; then _cc_role=prime
+    else _cc_role=big
+    fi
+    _pct_for_role "$_cc_role"
+    if [ "$_PCT_ROLE" -gt 0 ] && [ "$_PCT_ROLE" -lt 100 ]; then
+      _cc_cap=$((_cc_hw * _PCT_ROLE / 100))
+    else
+      _cc_cap=$_cc_hw
+    fi
+    _CLUSTER_CAPS="${_CLUSTER_CAPS} ${_cc_i}:${_cc_cap}"
+    _cc_i=$((_cc_i + 1))
+  done < "$PLIST"
+  return 0
+}
+# 高于 idx 的所有簇封顶最小值入 $_CAP_CEILING（0=无更高簇/无表）
+_cap_ceiling_for() {
+  _CAP_CEILING=0
+  for _ce in $_CLUSTER_CAPS; do
+    _ce_i=${_ce%%:*}
+    _ce_c=${_ce#*:}
+    case "$_ce_i:$_ce_c" in *[!0-9:]*) continue ;; esac
+    if [ "$_ce_i" -gt "$1" ]; then
+      if [ "$_CAP_CEILING" -eq 0 ] || [ "$_ce_c" -lt "$_CAP_CEILING" ]; then
+        _CAP_CEILING=$_ce_c
+      fi
+    fi
+  done
+  return 0
+}
+# 护栏纯逻辑：my_hw/my_pct 的封顶不得超过 ceiling，结果入 $_GUARD_PCT。
+# PCT=100 同样受护栏（旧版整段跳过，eff 满血可反超 prime 封顶）；只降不升。
+cluster_guard_pct() {
+  _GUARD_PCT=$2
+  case "$1:$2:$3" in *[!0-9:]*) return 0 ;; esac
+  [ "$1" -gt 0 ] && [ "$2" -gt 0 ] && [ "$3" -gt 0 ] || return 0
+  _gp_pct=$2
+  [ "$_gp_pct" -gt 100 ] && _gp_pct=100
+  if [ $(($1 * _gp_pct / 100)) -gt "$3" ]; then
+    _gp_max=$(($3 * 100 / $1))
+    [ "$_gp_max" -lt 1 ] && _gp_max=1
+    [ "$_gp_max" -lt "$_GUARD_PCT" ] && _GUARD_PCT=$_gp_max
+  fi
+  return 0
+}
 apply_pol() {
   p=$1
   role=$2
-  # 百分比封顶（天玑9300+ 全大核实测调校，来自 Soc 能效曲线数据）
-  # v2.0.7 流畅度回调：v2.0.6 封顶太狠（BIG 55%/PRI 50%），打字键盘都卡——
-  # 输入弹字、自动补全都是突发负载，1.5GHz 吃不住。回调到中间值：
-  # 比 v2.0.5 省电（仍收 8-35%），比 v2.0.6 流畅（多留 300-500MHz 余量）。
-  case "$P:$role" in
-    game_sustain:eff)   PCT=$(num "$(cfg_get GAME_SUSTAIN_LITTLE_PCT 100)") ;;
-    game_sustain:big)   PCT=$(num "$(cfg_get GAME_SUSTAIN_MID_PCT 95)") ;;
-    game_sustain:prime) PCT=$(num "$(cfg_get GAME_SUSTAIN_BIG_PCT 90)") ;;
-    balanced:eff)     PCT=$(num "$(cfg_get BAL_PCT_LITTLE 92)") ;;
-    balanced:big)     PCT=$(num "$(cfg_get BAL_PCT_MID 65)") ;;
-    balanced:prime)   PCT=$(num "$(cfg_get BAL_PCT_BIG 60)") ;;
-    powersave:eff)    PCT=$(num "$(cfg_get POW_PCT_LITTLE 80)") ;;
-    powersave:big)    PCT=$(num "$(cfg_get POW_PCT_MID 50)") ;;
-    powersave:prime)  PCT=$(num "$(cfg_get POW_PCT_BIG 45)") ;;
-    *)                PCT=100 ;;
+  _my_idx=${3:-}
+  _pct_for_role "$role"
+  PCT=$_PCT_ROLE
+
+  # 跨簇频率顺序护栏：簇间两两比对，保证封顶 prime>=big>=eff 单调，
+  # PCT=100 不再整段跳过（防 2 簇 8 Elite / 4 簇 8 Gen 3 非超大核反超）。
+  _my_ceiling=0
+  case "$_my_idx" in
+    ''|*[!0-9]*) ;;
+    *)
+      _cap_ceiling_for "$_my_idx"
+      _my_ceiling=$_CAP_CEILING
+      if [ "$_my_ceiling" -gt 0 ]; then
+        IFS= read -r _cur_pmax < "$p/cpuinfo_max_freq" 2>/dev/null || _cur_pmax=''
+        _cur_pmax=${_cur_pmax%%${_CR}*}
+        case "$_cur_pmax" in ''|*[!0-9]*) _cur_pmax=0 ;; esac
+        if [ "$_cur_pmax" -gt 0 ]; then
+          cluster_guard_pct "$_cur_pmax" "$PCT" "$_my_ceiling"
+          PCT=$_GUARD_PCT
+        fi
+      fi
+      ;;
   esac
 
   d=$(gov_dir "$p")
@@ -378,11 +534,11 @@ apply_pol() {
       if [ "$target" -gt 0 ] && [ -f "$up" ]; then
         node_backup "$up"
         IFS= read -r cur_up < "$up" 2>/dev/null || cur_up=''
-        cur_up=${cur_up%%$'\r'*}
+        cur_up=${cur_up%%${_CR}*}
         if [ "$cur_up" != "$target" ]; then
           printf '%s\n' "$target" > "$up" 2>/dev/null
           IFS= read -r got < "$up" 2>/dev/null || got=''
-          got=${got%%$'\r'*}
+          got=${got%%${_CR}*}
           if [ "$got" != "$target" ]; then
             log warn "rate limit 回读不符(写 $target 读 $got)，还原原值"
             rw "$up"
@@ -401,17 +557,28 @@ apply_pol() {
     [ -f "$d/rate_limit_us" ] && rw "$d/rate_limit_us"
   fi
 
-  case "$role" in
-    eff)   cidx=0 ;;
-    big)   cidx=1 ;;
-    prime) cidx=2 ;;
-    *)     cidx=0 ;;
+  case "$_my_idx" in
+    ''|*[!0-9]*)
+      cidx=$(_pol_cidx "$p" 2>/dev/null) || {
+        case "$role" in
+          eff)   cidx=0 ;;
+          big)   cidx=1 ;;
+          prime) if [ "$_pol_cnt" -gt 1 ]; then cidx=$((_pol_cnt - 1)); else cidx=2; fi ;;
+          *)     cidx=0 ;;
+        esac
+      }
+      ;;
+    *) cidx=$_my_idx ;;
   esac
 
   _eff_floor=0
-  if [ "$role" = "eff" ] && [ "$P" != "performance" ]; then
+  if is_k70u && [ "$role" = "eff" ] && [ "$P" != "performance" ] && ! _floor_exempt; then
     _eff_floor=$(num "$(cfg_get CPU_FLOOR_MHZ 1400)")
     [ "$_eff_floor" -gt 0 ] && _eff_floor=$((_eff_floor * 1000)) || _eff_floor=0
+    # floor 不得顶穿跨簇护栏天花板（big/prime 封顶更低时 eff 地板同步收敛）
+    if [ "${_my_ceiling:-0}" -gt 0 ] && [ "$_eff_floor" -gt "$_my_ceiling" ]; then
+      _eff_floor=$_my_ceiling
+    fi
   fi
 
   if [ "$PCT" -lt 100 ]; then
@@ -421,6 +588,14 @@ apply_pol() {
         _pm=$(mine_get "cpu.${p##*/}")
         case "$_pm" in ''|*[!0-9]*) ;; *)
           ppm_set_max "$cidx" "$_pm"
+          _ppm_rc=$?
+          # rc=2 是正常让位（节点不存在/不可读每 boot 只记一次，或原厂限制
+          # 优先），不算失败；其余非零是节点存在但写入/回读/快照失败，
+          # 必须计入切档结果不假成功。
+          if [ "$_ppm_rc" -ne 0 ] && [ "$_ppm_rc" -ne 2 ]; then
+            warn_always "PPM 写入失败: cluster $cidx rc=$_ppm_rc，本趟切档记部分失败"
+            _TUNE_FAIL=1
+          fi
           ;;
         esac
       fi
@@ -431,28 +606,56 @@ apply_pol() {
       # cap_pct 让位或未写入：若之前我方在该簇加过 PPM 锁，按归属安全解除以免阻挡原厂恢复
       if is_on "$(cfg_get PPM_LOCK 1)" && mine_get "ppm.$cidx" >/dev/null 2>&1; then
         ppm_restore_max "$cidx"
+        _ppm_rc=$?
+        # rc=2 节点不存在/不可读让位，不计失败；其余非零才记部分失败
+        if [ "$_ppm_rc" -ne 0 ] && [ "$_ppm_rc" -ne 2 ]; then
+          warn_always "PPM 解除失败: cluster $cidx（pending，保留归属记录待重试），本趟切档记部分失败"
+          _TUNE_FAIL=1
+        fi
       fi
     fi
   else
     # v2.0.14/v2.1.2：必须先按归属解除本模块 PPM 锁，再恢复 scaling_max_freq
     _had_ppm=0
     if is_on "$(cfg_get PPM_LOCK 1)"; then
-      mine_get "ppm.$cidx" >/dev/null 2>&1 && _had_ppm=1
+      _had_ppm_mine=0
+      mine_get "ppm.$cidx" >/dev/null 2>&1 && _had_ppm_mine=1
       ppm_restore_max "$cidx"
+      _ppm_rc=$?
+      if [ "$_ppm_rc" -eq 0 ]; then
+        # 只有确认解除才允许 release_cap 按“已清 PPM”放行恢复
+        _had_ppm=$_had_ppm_mine
+      elif [ "$_ppm_rc" -ne 2 ]; then
+        warn_always "PPM 解除失败: cluster $cidx（pending，保留归属记录待重试），本趟切档记部分失败"
+        _TUNE_FAIL=1
+      fi
+      # rc=2 节点不存在/不可读让位：不计失败，_had_ppm 保持 0，
+      # release_cap 仍按 cpu 归属/原厂限制口径判定，不借 PPM 名义放宽
     fi
     release_cap "$p" "$_had_ppm" || _TUNE_FAIL=1
   fi
 }
 
-_TUNE_FAIL=0
+# _TUNE_FAIL 已在 PPM_LOCK 关闭解除段初始化，此处不重置
 if [ "$CPU_TOPO_OK" = "1" ]; then
-  apply_pol "$EFF" eff
-  apply_pol "$BIG" big
-  apply_pol "$PRI" prime
+  _cluster_caps_build
+  apply_pol "$EFF" eff 0
+  _bp_i=1
+  for _bp in $BIG; do
+    if [ -n "$_bp" ]; then
+      apply_pol "$_bp" big "$_bp_i"
+      _bp_i=$((_bp_i + 1))
+    fi
+  done
+  apply_pol "$PRI" prime $((_pol_cnt - 1))
 fi
 
-# A720 硬下限保护（v2.1.2：适配频点向上吸附 + PPM 让位检查 + 写后回读检测）
-FLOOR=$(num "$(cfg_get CPU_FLOOR_MHZ 1400)")
+# A720 硬下限保护（v2.4.5：仅 K70U 全大核 A720 启用 1400MHz 甜点地板，其他小米机型默认不强抬小核）
+if is_k70u; then
+  FLOOR=$(num "$(cfg_get CPU_FLOOR_MHZ 1400)")
+else
+  FLOOR=0
+fi
 _floor_status="disabled|off"
 if [ "$CPU_TOPO_OK" != "1" ]; then
   _floor_status="skipped|topology_invalid:$CPU_TOPO_REASON"
@@ -461,6 +664,11 @@ elif [ "$FLOOR" -gt 0 ] && [ -d "$EFF" ]; then
   _eff_hw=$(read1 "$EFF/cpuinfo_max_freq" 2>/dev/null) || _eff_hw=0
   case "$_eff_hw" in ''|*[!0-9]*) _eff_hw=0 ;; esac
   [ "$_eff_hw" -gt 0 ] && [ "$_floor_khz" -gt "$_eff_hw" ] && _floor_khz=$_eff_hw
+  # floor 同样不得顶穿跨簇护栏天花板（eff 之上簇封顶更低时收敛到天花板）
+  _cap_ceiling_for 0
+  if [ "$_CAP_CEILING" -gt 0 ] && [ "$_floor_khz" -gt "$_CAP_CEILING" ]; then
+    _floor_khz=$_CAP_CEILING
+  fi
   if [ -f "$EFF/scaling_available_frequencies" ]; then
     _fbest=0
     for _ff in $(freq_list "$EFF/scaling_available_frequencies"); do
@@ -469,13 +677,22 @@ elif [ "$FLOOR" -gt 0 ] && [ -d "$EFF" ]; then
         break
       fi
     done
-    [ "$_fbest" -gt 0 ] && _floor_khz=$_fbest
+    # 吸附到可用频点后仍不得越过护栏天花板，越过则保留天花板值交内核吸附
+    if [ "$_fbest" -gt 0 ]; then
+      if [ "$_CAP_CEILING" -le 0 ] || [ "$_fbest" -le "$_CAP_CEILING" ]; then
+        _floor_khz=$_fbest
+      fi
+    fi
   fi
   if [ "$P" = "performance" ]; then
     _floor_status="ok|perf_unrestricted"
+  elif _floor_exempt; then
+    # deep_sleep / powersave_ultra 全路径豁免：不写 ppm_set_max、不写
+    # scaling_max_freq，绝不把深睡/ultra 的 eff 封顶抬回地板
+    _floor_status="skipped|exempt_${P}"
   else
     IFS= read -r mx < "$EFF/scaling_max_freq" 2>/dev/null || mx=0
-    mx=${mx%%$'\r'*}
+    mx=${mx%%${_CR}*}
     case "$mx" in ''|*[!0-9]*) mx=0 ;; esac
     if [ "$mx" -ge "$_floor_khz" ]; then
       _floor_status="ok|$((mx / 1000))MHz"
@@ -488,8 +705,8 @@ elif [ "$FLOOR" -gt 0 ] && [ -d "$EFF" ]; then
           _ppm_rc=$?
         fi
         if [ "$_ppm_rc" -eq 2 ]; then
-          _floor_status="yield|ppm_oem"
-          warn_always "A720 地板让位: PPM 存在原厂限制，跳过抬频"
+          # ppm_set_max 已记让位原因（节点不可用每 boot 只记一次），不重复刷
+          _floor_status="yield|ppm_yield"
         elif [ "$_ppm_rc" -ne 0 ]; then
           _floor_status="failed|ppm_err"
           warn_always "A720 地板跳过: PPM 写入校验失败(rc=$_ppm_rc)，未强行抬频"
@@ -528,17 +745,22 @@ esac
 uclamp_w() {
   _uw_f=$1; _uw_v=$2
   [ -f "$_uw_f" ] || return 0
+  _w_read_trim "$_uw_f"
+  _uw_cur=$_W_READ_VAL
+  if [ -n "$_uw_cur" ] && _w_norm_eq "$_uw_cur" "$_uw_v"; then
+    return 0
+  fi
   w "$_uw_f" "$_uw_v" >/dev/null 2>&1
-  IFS= read -r _uw_got < "$_uw_f" 2>/dev/null || _uw_got=''
-  _uw_got=${_uw_got%%$'\r'*}
-  case "$_uw_got" in "$_uw_v"|"$_uw_v.00"|"$_uw_v.0") return 0 ;; esac
+  _w_read_trim "$_uw_f"
+  _uw_got=$_W_READ_VAL
+  if [ -n "$_uw_got" ] && _w_norm_eq "$_uw_got" "$_uw_v"; then return 0; fi
   case "$_uw_v" in
     ''|*[!0-9]*) ;;
     *)
       w "$_uw_f" "$_uw_v.00" >/dev/null 2>&1
-      IFS= read -r _uw_got < "$_uw_f" 2>/dev/null || _uw_got=''
-      _uw_got=${_uw_got%%$'\r'*}
-      case "$_uw_got" in "$_uw_v"|"$_uw_v.00"|"$_uw_v.0") return 0 ;; esac
+      _w_read_trim "$_uw_f"
+      _uw_got=$_W_READ_VAL
+      if [ -n "$_uw_got" ] && _w_norm_eq "$_uw_got" "$_uw_v"; then return 0; fi
       ;;
   esac
   warn_always "uclamp 写入未生效: $_uw_f 写 $_uw_v 回读 ${_uw_got:-空}（内核拒绝或被其他模块改回）"
@@ -557,7 +779,14 @@ case "$P" in
   # 导致性能档 background/system-background 残留省电档 80 限流。
   game_sustain) TMIN=48; BMAX=60;  BOOST=5;  LAT=1; SBMAX=80 ;;
   balanced)     TMIN=28; BMAX=50;  BOOST=0;  LAT=1; SBMAX=75 ;;
-  powersave)    TMIN=10; BMAX=30;  BOOST=0;  LAT=1; SBMAX=50 ;;
+  deep_sleep)   TMIN=0;  BMAX=10;  BOOST=0;  LAT=0; SBMAX=20 ;;
+  powersave)
+    if [ "$_ULTRA_PS" = "1" ]; then
+      TMIN=0; BMAX=15; BOOST=0; LAT=1; SBMAX=30
+    else
+      TMIN=10; BMAX=30; BOOST=0; LAT=1; SBMAX=50
+    fi
+    ;;
   performance)  TMIN=64; BMAX=max; BOOST=15; LAT=1; SBMAX=max ;;
 esac
 
@@ -599,8 +828,8 @@ done
 
 apply_cpuset() {
   IFS= read -r eff_cpus < "$EFF/related_cpus" 2>/dev/null || eff_cpus=''
-  eff_cpus=${eff_cpus%%$'\r'*}
-  [ -z "$eff_cpus" ] && { IFS= read -r eff_cpus < "$EFF/affected_cpus" 2>/dev/null || eff_cpus=''; eff_cpus=${eff_cpus%%$'\r'*}; }
+  eff_cpus=${eff_cpus%%${_CR}*}
+  [ -z "$eff_cpus" ] && { IFS= read -r eff_cpus < "$EFF/affected_cpus" 2>/dev/null || eff_cpus=''; eff_cpus=${eff_cpus%%${_CR}*}; }
   printf '%s' "$eff_cpus" | grep -qE '^[0-9 -]+$' || return 0
   [ -z "$eff_cpus" ] && return 0
   set -- $eff_cpus
@@ -632,7 +861,31 @@ apply_cpuset() {
         fi
         ;;
       system-background)
-        dflt=$(cfg_get CPUSET_SYSBG "0-6")
+        # v2.4.5：按实际 CPU 拓扑自动推导避超大核范围（8核2簇 0-5 / 8核3-4簇 0-6 / 10核玄戒 0-7）
+        _pri_cpus=''
+        if [ -n "$PRI" ]; then
+          IFS= read -r _pri_cpus < "$PRI/related_cpus" 2>/dev/null || _pri_cpus=''
+          _pri_cpus=${_pri_cpus%%${_CR}*}
+          [ -z "$_pri_cpus" ] && { IFS= read -r _pri_cpus < "$PRI/affected_cpus" 2>/dev/null || _pri_cpus=''; _pri_cpus=${_pri_cpus%%${_CR}*}; }
+        fi
+        _pri_first=''
+        for _pc in $_pri_cpus; do
+          case "$_pc" in ''|*[!0-9]*) ;; *) _pri_first=$_pc; break ;; esac
+        done
+        if [ -n "$_pri_first" ] && [ "$_pri_first" -gt 1 ]; then
+          _auto_sysbg="0-$((_pri_first - 1))"
+        elif [ -n "$_pri_first" ] && [ "$_pri_first" -eq 1 ]; then
+          _auto_sysbg="0"
+        else
+          _auto_sysbg="0-6"
+        fi
+        dflt=$(cfg_get CPUSET_SYSBG "auto")
+        if [ -z "$dflt" ] || [ "$dflt" = "auto" ]; then
+          dflt="$_auto_sysbg"
+        elif [ "$dflt" = "0-6" ] && [ -n "$_pri_first" ] && [ "$_pri_first" -le 6 ]; then
+          # 兼容旧配置 0-6：在 8核2簇（超大核为 6-7）机型上自动收紧到 0-5，避免后台泄露至超大核
+          dflt="$_auto_sysbg"
+        fi
         IFS= read -r cur < "$f" 2>/dev/null || cur=''
         cur=$(printf '%s' "$cur" | tr -d ' \r')
         if [ "$P" = "performance" ] || [ "$P" = "game_sustain" ]; then
@@ -665,6 +918,7 @@ apply_cpuset() {
 case "$P" in
   game_sustain) SW=100; DWB=1500; DE=3000; VFS=100; RA=128 ;;
   balanced)    SW=100; DWB=1500; DE=3000; VFS=100; RA=128 ;;
+  deep_sleep)  SW=60;  DWB=6000; DE=12000; VFS=130; RA=32 ;;
   powersave)   SW=80;  DWB=3000; DE=6000; VFS=120; RA=64 ;;
   performance) SW=100; DWB=500;  DE=1500; VFS=80;  RA=256 ;;
 esac
@@ -710,17 +964,38 @@ mtk_val_match() {
   return 1
 }
 
+MTK_RO_CACHE="$RUNDIR/mtk_ro.cache"
+_mtk_ro_cached() {
+  [ -f "$MTK_RO_CACHE" ] && grep -Fxq "$1" "$MTK_RO_CACHE" 2>/dev/null
+}
 mtk_node_w() {
   _mn_key=$1; _mn_path=$2; _mn_want=$3
   if [ ! -f "$_mn_path" ]; then
+    # 可选节点不存在（FPSGO/GED/MIGT）让位(2)：记 unsupported，不计切档失败
     printf '%s=unsupported|missing\n' "$_mn_key" >> "$NODES_TMP" 2>/dev/null
-    return 1
+    return 2
+  fi
+  _w_read_trim "$_mn_path"
+  _mn_cur=$_W_READ_VAL
+  if [ -n "$_mn_cur" ] && _w_norm_eq "$_mn_cur" "$_mn_want"; then
+    printf '%s=ok|%s\n' "$_mn_key" "$_mn_cur" >> "$NODES_TMP" 2>/dev/null
+    return 0
+  fi
+  if _mtk_ro_cached "$_mn_path"; then
+    printf '%s=unsupported|readonly:%s\n' "$_mn_key" "${_mn_cur:-na}" >> "$NODES_TMP" 2>/dev/null
+    return 0
   fi
   if ! w "$_mn_path" "$_mn_want"; then
-    _mn_got=$(read1 "$_mn_path" 2>/dev/null) || _mn_got=''
-    printf '%s=failed|write_err:%s\n' "$_mn_key" "${_mn_got:-na}" >> "$NODES_TMP" 2>/dev/null
-    warn_always "MTK 节点写入失败: $_mn_path 期望=$_mn_want 实读=${_mn_got:-空}"
-    return 1
+    _w_read_trim "$_mn_path"
+    _mn_got=$_W_READ_VAL
+    if [ -n "$_mn_got" ] && _w_norm_eq "$_mn_got" "$_mn_want"; then
+      printf '%s=ok|%s\n' "$_mn_key" "$_mn_got" >> "$NODES_TMP" 2>/dev/null
+      return 0
+    fi
+    printf '%s\n' "$_mn_path" >> "$MTK_RO_CACHE" 2>/dev/null
+    printf '%s=unsupported|readonly:%s\n' "$_mn_key" "${_mn_got:-na}" >> "$NODES_TMP" 2>/dev/null
+    log info "MTK 节点只读/内核不支持，本次开机自动跳过: $_mn_path 期望=$_mn_want 实读=${_mn_got:-空}"
+    return 0
   fi
   _mn_got=$(read1 "$_mn_path" 2>/dev/null) || _mn_got=''
   if mtk_val_match "$_mn_want" "$_mn_got"; then
@@ -763,7 +1038,8 @@ if is_on "$(cfg_get MTK_GAME_TUNE 1)"; then
       mtk_node_w ged_margin /sys/kernel/ged/hal/dvfs_margin_value           599
       mtk_node_w migt_perf  /sys/module/migt/parameters/perf_mod            2
       ;;
-    powersave)
+    powersave|deep_sleep)
+      # 深睡走省电 MTK 节点（关 FPSGO/GED 余量），绝不落默认分支还原放宽
       mtk_node_w fpsgo_gcc  /sys/module/mtk_fpsgo/parameters/gcc_enable     0
       mtk_node_w fpsgo_aff  /sys/module/mtk_fpsgo/parameters/boost_affinity 0
       mtk_node_w ged_margin /sys/kernel/ged/hal/dvfs_margin_value           520
@@ -788,26 +1064,329 @@ mv -f "$NODES_TMP" "$NODES_STATE" 2>/dev/null
 # ---- 5. GPU：仅省电档限频，均衡/性能档快速解除 ----
 GPUSH="$MODDIR/gpu.sh"
 if [ -f "$GPUSH" ]; then
-  if ! sh "$GPUSH" apply "$P" >/dev/null 2>&1; then
-    log warn "GPU 档位应用失败: profile=$P；未将失败误报为成功"
-    _TUNE_FAIL=1
+  sh "$GPUSH" apply "$P" >/dev/null 2>&1
+  _gpu_rc=$?
+  # rc=2 无可用 GPU 后端节点（gpufreqv2 等不存在）让位，gpu.sh 已每 boot
+  # 只记一次，不刷屏、不计切档失败；其余非零降级跳过但记日志
+  if [ "$_gpu_rc" -ne 0 ] && [ "$_gpu_rc" -ne 2 ]; then
+    warn_always "GPU 档位应用降级跳过 ($P)，继续完成切档"
   fi
 fi
 
 
+# 严格还原单节点：节点不存在=无可还原(0)；存在但缺原值备份/写失败/回读不符=1，
+# 调用方保留 .active 标记待重试，绝不 ||true 吞失败假报成功。
+_strict_restore_node() {
+  [ -e "$1" ] || return 0
+  _sr_orig=$(node_orig "$1" 2>/dev/null) || return 1
+  [ -n "$_sr_orig" ] || return 1
+  rw "$1" >/dev/null 2>&1 || return 1
+  _w_read_trim "$1"
+  [ -n "$_W_READ_VAL" ] && _w_norm_eq "$_W_READ_VAL" "$_sr_orig"
+}
+
 # ---- 开发者模式：天玑 9300 DDR 内存总线地板 (mtk-dvfsrc-devfreq) ----
 _DDR_NODE=/sys/class/devfreq/mtk-dvfsrc-devfreq/userspace/set_freq
-if is_on "$(cfg_get DEV_MODE 0)" && is_on "$(cfg_get DDR_FLOOR_BOOST 0)" && [ -w "$_DDR_NODE" ]; then
-  if [ "$P" = "performance" ] || [ "$P" = "game_sustain" ]; then
-    node_backup "$_DDR_NODE" 2>/dev/null
-    w "$_DDR_NODE" 5500000000 >/dev/null 2>&1 && printf '1\n' > "$RUNDIR/ddr_floor.active" 2>/dev/null
-  else
-    rw "$_DDR_NODE" >/dev/null 2>&1 || true
-    rm -f "$RUNDIR/ddr_floor.active" 2>/dev/null
+if is_on "$(cfg_get DEV_MODE 0)" && is_on "$(cfg_get DDR_FLOOR_BOOST 0)" && [ -w "$_DDR_NODE" ] && { [ "$P" = "performance" ] || [ "$P" = "game_sustain" ]; }; then
+  _ddr_wrc=0
+  w "$_DDR_NODE" 5500000000 >/dev/null 2>&1 || _ddr_wrc=$?
+  if [ "$_ddr_wrc" -eq 0 ] || [ "$_ddr_wrc" -eq 2 ]; then
+    printf '1\n' > "$RUNDIR/ddr_floor.active" 2>/dev/null
   fi
 elif [ -f "$RUNDIR/ddr_floor.active" ]; then
-  rw "$_DDR_NODE" >/dev/null 2>&1 || true
-  rm -f "$RUNDIR/ddr_floor.active" 2>/dev/null
+  if _strict_restore_node "$_DDR_NODE"; then
+    rm -f "$RUNDIR/ddr_floor.active" 2>/dev/null
+  else
+    warn_always "DDR 地板还原未确认（缺备份/写失败/回读不符），保留 ddr_floor.active"
+    _TUNE_FAIL=1
+  fi
+fi
+
+# ---- 高通骁龙独占 1：Adreno GPU 场景调优 (kgsl-3d0) ----
+# qcom_gpu.active 记录本模块实际写过的节点名清单（旧版内容 "1"=三节点都可能
+# 写过，按全集处理）。写入/清理闭环：本趟结束按仍处于我方写入态的节点重写
+# 标记，全部还原确认才删标记；缺备份/写失败保留标记并报 _TUNE_FAIL。
+_Q_KGSL=/sys/class/kgsl/kgsl-3d0
+_qg_prev=''
+if [ -f "$RUNDIR/qcom_gpu.active" ]; then
+  IFS= read -r _qg_prev < "$RUNDIR/qcom_gpu.active" 2>/dev/null || _qg_prev=''
+  _qg_prev=${_qg_prev%%${_CR}*}
+  [ "$_qg_prev" = "1" ] && _qg_prev='throttling bus_split idle_timer'
+fi
+_qg_now=''
+_qg_fail=0
+_qg_was_touched() {
+  case " $_qg_prev " in *" $1 "*) return 0 ;; esac
+  return 1
+}
+_qg_write() {
+  # $1=节点名 $2=值
+  if [ -w "$_Q_KGSL/$1" ]; then
+    _qgw_rc=0
+    w "$_Q_KGSL/$1" "$2" >/dev/null 2>&1 || _qgw_rc=$?
+    if [ "$_qgw_rc" -eq 0 ] || [ "$_qgw_rc" -eq 2 ]; then
+      _qg_now="$_qg_now $1"
+      return 0
+    fi
+    _qg_fail=1
+  fi
+  # 写失败/不可写：此前写过则旧值可能仍在，保留记账；未写过则不冒领
+  if _qg_was_touched "$1"; then
+    _qg_now="$_qg_now $1"
+    _qg_fail=1
+  fi
+  return 1
+}
+_qg_restore() {
+  # $1=节点名；只还原此前确由本模块写过的节点（touched 清单口径不变）
+  _qg_was_touched "$1" || return 0
+  [ -e "$_Q_KGSL/$1" ] || return 0
+  _qg_orig=$(node_orig "$_Q_KGSL/$1" 2>/dev/null) || _qg_orig=''
+  if [ -z "$_qg_orig" ]; then
+    # 缺原值备份但当前值已是原厂默认（throttling/bus_split=1）= 已回默认态，
+    # 放行清标记避免恒 pending；非默认/不可读仍保留标记判失败。idle_timer
+    # 无可信默认不放行。有备份时走下方严格写回+回读，写失败不借默认放行。
+    case "$1" in
+      throttling|bus_split)
+        if [ -r "$_Q_KGSL/$1" ]; then
+          _w_read_trim "$_Q_KGSL/$1"
+          if [ -n "$_W_READ_VAL" ] && _w_norm_eq "$_W_READ_VAL" "1"; then
+            return 0
+          fi
+        fi
+        ;;
+    esac
+    warn_always "Adreno 节点缺原值备份且当前值非默认: $_Q_KGSL/$1，保留 qcom_gpu.active"
+    _qg_now="$_qg_now $1"
+    _qg_fail=1
+    return 1
+  fi
+  if _strict_restore_node "$_Q_KGSL/$1"; then
+    return 0
+  fi
+  warn_always "Adreno 节点还原未确认: $_Q_KGSL/$1（写失败/回读不符），保留 qcom_gpu.active"
+  _qg_now="$_qg_now $1"
+  _qg_fail=1
+  return 1
+}
+if is_on "$(cfg_get QCOM_GPU_TUNE 1)" && [ -d "$_Q_KGSL" ]; then
+  if [ "$P" = "performance" ]; then
+    # 安全门控：throttling=0 / bus_split=0 / idle_timer=80 三项激进值同口径，
+    # 仅 DEV_MODE=1 且电池温度低于持续游戏温控阈值时允许；超温/未开开发者
+    # 模式三项全部走严格还原，恢复原厂节流与总线策略。
+    _qg_allow_perf=0
+    if is_on "$(cfg_get DEV_MODE 0)" && batt_temp_valid; then
+      _qg_tmax=$(num "$(cfg_get GAME_BATT_SUSTAIN_C 45)")
+      [ "$_qg_tmax" -le 0 ] && _qg_tmax=43
+      _qg_bt=$(num "$(batt_temp_c)")
+      [ "$_qg_bt" -lt "$_qg_tmax" ] && _qg_allow_perf=1
+    fi
+    if [ "$_qg_allow_perf" = "1" ]; then
+      _qg_write throttling 0
+      _qg_write bus_split 0
+      _qg_write idle_timer 80
+    else
+      _qg_restore throttling
+      _qg_restore bus_split
+      _qg_restore idle_timer
+    fi
+  elif [ "$P" = "powersave" ]; then
+    _qg_restore throttling
+    _qg_write bus_split 1
+    _qg_write idle_timer 48
+  elif [ "$P" = "balanced" ]; then
+    _qg_restore throttling
+    _qg_write bus_split 1
+    _qg_restore idle_timer
+  else
+    _qg_restore throttling
+    _qg_restore bus_split
+    _qg_restore idle_timer
+  fi
+elif [ -n "$_qg_prev" ]; then
+  # 父开关关/节点目录消失：按标记清单严格还原，缺备份保留标记不假成功
+  _qg_restore throttling
+  _qg_restore bus_split
+  _qg_restore idle_timer
+fi
+_qg_now=${_qg_now# }
+if [ -n "$_qg_now" ]; then
+  printf '%s\n' "$_qg_now" > "$RUNDIR/qcom_gpu.active" 2>/dev/null
+else
+  rm -f "$RUNDIR/qcom_gpu.active" 2>/dev/null
+fi
+[ "$_qg_fail" = "1" ] && _TUNE_FAIL=1
+
+# ---- 高通骁龙独占 2/3 共用记账：bus_dcvs / core_ctl ----
+# .active 标记记录本模块实际写过的节点路径清单（旧版内容 "1"=写过哪些
+# 不可知）。还原只碰清单内节点，绝不再扫全部 glob 节点逐个严格还原——
+# 没写过的域/簇缺原值备份会恒失败、拖住每次切档。清单内节点缺备份时：
+# 当前值已回原厂默认（bus min_freq=available 最低频 / core min_cpus=0）
+# 放行清标记，非默认保留标记判部分失败待重试。旧版 "1" 标记无法区分
+# 哪些节点是我方写的，只还原有原值备份的节点，无备份的跳过不恒 pending。
+_qdev_read_prev() {
+  # $1=标记文件；结果入 $_QDEV_PREV（'' / 1 / 路径清单）
+  _QDEV_PREV=''
+  if [ -f "$1" ]; then
+    IFS= read -r _QDEV_PREV < "$1" 2>/dev/null || _QDEV_PREV=''
+    _QDEV_PREV=${_QDEV_PREV%%${_CR}*}
+  fi
+}
+_qdev_mark() {
+  # $1=标记文件 $2=本趟实际写过的节点清单；与旧清单取并集落盘
+  _qdm_file=$1
+  _qdev_read_prev "$_qdm_file"
+  if [ "$_QDEV_PREV" = "1" ]; then
+    printf '1\n' > "$_qdm_file" 2>/dev/null
+    return $?
+  fi
+  _qdm_union=$_QDEV_PREV
+  for _qdm_n in $2; do
+    case " $_qdm_union " in
+      *" $_qdm_n "*) ;;
+      *) _qdm_union="${_qdm_union:+$_qdm_union }$_qdm_n" ;;
+    esac
+  done
+  if [ -n "$_qdm_union" ]; then
+    printf '%s\n' "$_qdm_union" > "$_qdm_file" 2>/dev/null
+    return $?
+  fi
+  rm -f "$_qdm_file" 2>/dev/null
+  return 0
+}
+_qdev_default_ok() {
+  # $1=bus|core $2=节点；当前值是否已是原厂默认
+  [ -r "$2" ] || return 1
+  _w_read_trim "$2"
+  case "$1" in
+    core)
+      [ -n "$_W_READ_VAL" ] && _w_norm_eq "$_W_READ_VAL" "0"
+      ;;
+    bus)
+      _qdo_dir=${2%/*}
+      [ -r "$_qdo_dir/available_frequencies" ] || return 1
+      _qdo_min=$(tr ' ' '\n' < "$_qdo_dir/available_frequencies" 2>/dev/null | grep -E '^[0-9]+$' | sort -n | head -n 1)
+      case "$_qdo_min" in ''|*[!0-9]*) return 1 ;; esac
+      [ -n "$_W_READ_VAL" ] && _w_norm_eq "$_W_READ_VAL" "$_qdo_min"
+      ;;
+    *) return 1 ;;
+  esac
+}
+_qdev_restore() {
+  # $1=标记文件 $2=bus|core $3=日志名；其余参数=旧版 "1" 标记的候选 glob
+  _qdr_file=$1; _qdr_kind=$2; _qdr_label=$3; shift 3
+  _qdev_read_prev "$_qdr_file"
+  if [ -z "$_QDEV_PREV" ]; then
+    rm -f "$_qdr_file" 2>/dev/null
+    return 0
+  fi
+  _qdr_legacy=0
+  if [ "$_QDEV_PREV" = "1" ]; then
+    _qdr_legacy=1
+    _qdr_nodes="$*"
+  else
+    _qdr_nodes=$_QDEV_PREV
+  fi
+  _qdr_fail_list=''
+  for _qdr_n in $_qdr_nodes; do
+    # 清单路径白名单校验，防标记文件被污染后还原任意节点
+    case "$_qdr_kind:$_qdr_n" in
+      bus:/sys/devices/system/cpu/bus_dcvs/*/min_freq) ;;
+      core:/sys/devices/system/cpu/cpu*/core_ctl/min_cpus)
+        case "$_qdr_n" in */cpu0/core_ctl/min_cpus) continue ;; esac
+        ;;
+      *) _qdr_fail_list="${_qdr_fail_list:+$_qdr_fail_list }$_qdr_n"; continue ;;
+    esac
+    [ -e "$_qdr_n" ] || continue
+    _qdr_orig=$(node_orig "$_qdr_n" 2>/dev/null) || _qdr_orig=''
+    if [ -n "$_qdr_orig" ]; then
+      if ! _strict_restore_node "$_qdr_n"; then
+        _qdr_fail_list="${_qdr_fail_list:+$_qdr_fail_list }$_qdr_n"
+      fi
+    elif [ "$_qdr_legacy" = "1" ]; then
+      # 旧标记无备份节点无法确认是我方写的，跳过（不恒 pending 拖切档）
+      continue
+    elif _qdev_default_ok "$_qdr_kind" "$_qdr_n"; then
+      continue
+    else
+      warn_always "$_qdr_label 节点缺原值备份且当前值非默认: $_qdr_n，保留标记"
+      _qdr_fail_list="${_qdr_fail_list:+$_qdr_fail_list }$_qdr_n"
+    fi
+  done
+  if [ -n "$_qdr_fail_list" ]; then
+    printf '%s\n' "$_qdr_fail_list" > "$_qdr_file" 2>/dev/null
+    warn_always "$_qdr_label 还原未确认，保留标记待重试"
+    return 1
+  fi
+  rm -f "$_qdr_file" 2>/dev/null
+  return 0
+}
+
+# ---- 高通骁龙独占 2：开发者模式 bus_dcvs DDR/LLCC 带宽地板 ----
+if is_on "$(cfg_get DEV_MODE 0)" && is_on "$(cfg_get QCOM_BUS_BOOST 0)" && { [ "$P" = "performance" ] || [ "$P" = "game_sustain" ]; }; then
+  _qb_touched=''
+  _qb_wfail=0
+  for _qbn in /sys/devices/system/cpu/bus_dcvs/DDR/*/min_freq /sys/devices/system/cpu/bus_dcvs/LLCC/*/min_freq; do
+    [ -w "$_qbn" ] || continue
+    _qbd="${_qbn%/*}"
+    _qbf=''
+    if [ -r "$_qbd/available_frequencies" ]; then
+      _qbf=$(tr ' ' '\n' < "$_qbd/available_frequencies" 2>/dev/null | grep -E '^[0-9]+$' | sort -n | awk '{a[++n]=$1} END{if(n>1){i=int((n*55+99)/100); if(i<1)i=1; if(i>=n)i=n-1; print a[i]}}')
+    fi
+    if [ -n "$_qbf" ] && [ "$_qbf" -gt 0 ] 2>/dev/null; then
+      # 写前先备份原值（当前值恰等于目标时 w 会早退不备份，还原时无据）
+      node_backup "$_qbn" 2>/dev/null
+      _qb_wrc=0
+      w "$_qbn" "$_qbf" >/dev/null 2>&1 || _qb_wrc=$?
+      if [ "$_qb_wrc" -eq 0 ] || [ "$_qb_wrc" -eq 2 ]; then
+        _qb_touched="${_qb_touched:+$_qb_touched }$_qbn"
+      else
+        _qb_wfail=1
+      fi
+    fi
+  done
+  _qdev_mark "$RUNDIR/qcom_bus.active" "$_qb_touched" || _qb_wfail=1
+  if [ "$_qb_wfail" = "1" ]; then
+    warn_always "bus_dcvs 地板部分写入/记账失败，本趟切档记部分失败"
+    _TUNE_FAIL=1
+  fi
+elif [ -f "$RUNDIR/qcom_bus.active" ]; then
+  _qdev_restore "$RUNDIR/qcom_bus.active" bus "bus_dcvs 地板" \
+    /sys/devices/system/cpu/bus_dcvs/DDR/*/min_freq \
+    /sys/devices/system/cpu/bus_dcvs/LLCC/*/min_freq || _TUNE_FAIL=1
+fi
+
+# ---- 高通骁龙独占 3：开发者模式 core_ctl 大核防掉核 ----
+if is_on "$(cfg_get DEV_MODE 0)" && is_on "$(cfg_get QCOM_CORE_CTL 0)" && [ "$P" = "performance" ]; then
+  _qc_touched=''
+  _qc_wfail=0
+  for _qcn in /sys/devices/system/cpu/cpu*/core_ctl/min_cpus; do
+    [ -w "$_qcn" ] || continue
+    case "$_qcn" in */cpu0/core_ctl/min_cpus) continue ;; esac
+    _qcd="${_qcn%/*}"
+    _qmx=0
+    [ -r "$_qcd/max_cpus" ] && _qmx=$(num "$(head -n 1 "$_qcd/max_cpus" 2>/dev/null)")
+    if [ "$_qmx" -ge 1 ]; then
+      _qfl=$(( (_qmx + 1) / 2 ))
+      [ "$_qfl" -lt 1 ] && _qfl=1
+      node_backup "$_qcn" 2>/dev/null
+      _qc_wrc=0
+      w "$_qcn" "$_qfl" >/dev/null 2>&1 || _qc_wrc=$?
+      if [ "$_qc_wrc" -eq 0 ] || [ "$_qc_wrc" -eq 2 ]; then
+        _qc_touched="${_qc_touched:+$_qc_touched }$_qcn"
+      else
+        _qc_wfail=1
+      fi
+    fi
+  done
+  _qdev_mark "$RUNDIR/qcom_corectl.active" "$_qc_touched" || _qc_wfail=1
+  if [ "$_qc_wfail" = "1" ]; then
+    warn_always "core_ctl 部分写入/记账失败，本趟切档记部分失败"
+    _TUNE_FAIL=1
+  fi
+elif [ -f "$RUNDIR/qcom_corectl.active" ]; then
+  _qdev_restore "$RUNDIR/qcom_corectl.active" core "core_ctl" \
+    /sys/devices/system/cpu/cpu*/core_ctl/min_cpus || _TUNE_FAIL=1
 fi
 
 if [ "$_TUNE_FAIL" = "1" ]; then
@@ -820,7 +1399,9 @@ printf '%s\n' "$P" > "$STATE" 2>/dev/null
 printf '%s|%s\n' "$P" "$(date +%s 2>/dev/null || echo 0)" > "$RUNDIR/last_apply.ok" 2>/dev/null
 log profile "applied $P (topo=$CPU_TOPO_OK eff=${EFF:-skip} big=${BIG:-skip} prime=${PRI:-skip})"
 if [ "$CPU_TOPO_OK" = "1" ]; then
-  printf '已应用档位: %s | 簇: %s / %s / %s\n' "$P" "${EFF##*/}" "${BIG##*/}" "${PRI##*/}"
+  _big_lbl=''
+  for _bp in $BIG; do [ -n "$_bp" ] && _big_lbl="${_big_lbl:+${_big_lbl}+}${_bp##*/}"; done
+  printf '已应用档位: %s | 簇(%sc): %s / %s / %s\n' "$P" "${_pol_cnt:-3}" "${EFF##*/}" "${_big_lbl:--}" "${PRI##*/}"
 else
   printf '已应用档位: %s | CPU 簇校验失败已安全跳过 (%s)\n' "$P" "$CPU_TOPO_REASON"
 fi

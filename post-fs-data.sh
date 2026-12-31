@@ -1,4 +1,5 @@
 #!/system/bin/sh
+_CR=$(printf '\r')
 # ==========================================================
 #  post-fs-data.sh - BLOCKING 阶段（v2.2.6）
 #  职责：
@@ -9,7 +10,27 @@
 #  说明：此阶段不写任何性能调参，也不启动守护进程。
 # ==========================================================
 MODDIR=${0%/*}
-RUNDIR=/data/adb/k70u_smartgov
+RUNDIR=/data/adb/hyperservo
+_fb_node_allowed() {
+  case "$1" in
+    /*) ;;
+    *) return 1 ;;
+  esac
+  case "$1" in
+    *..*) return 1 ;;
+  esac
+  case "$1" in
+    /sys/devices/system/cpu/*|/sys/devices/system/cpufreq/*|/sys/block/*|\
+    /sys/class/power_supply/*|/sys/class/qcom-battery/*|/sys/class/thermal/*|\
+    /sys/class/devfreq/*|/sys/class/kgsl/*|/sys/kernel/*|/sys/module/*|/sys/power/*|\
+    /proc/ppm/*|/proc/cpufreq/*|/proc/gpufreq/*|/proc/gpufreqv2/*|\
+    /proc/sys/kernel/*|/proc/sys/net/*|/proc/sys/vm/*|\
+    /dev/cpuset/*|/dev/cpuctl/*|/dev/cpuctl_ksu/*|/dev/stune/*|/dev/stune_ksu/*|\
+    /dev/blkio/*|/dev/memcg/*) return 0 ;;
+  esac
+  return 1
+}
+
 mkdir -p "$RUNDIR/log" 2>/dev/null
 
 # 1) 已停用或已处于 Bootloop 保护状态：严禁重复计数或改动任何节点
@@ -20,15 +41,15 @@ fi
 # 读取本次开机唯一标识（冷/热重启必然变化）
 _boot_id=''
 if [ -r /proc/sys/kernel/random/boot_id ]; then
-  IFS= read -r _boot_id < /proc/sys/kernel/random/boot_id 2>/dev/null || _boot_id=''
-  _boot_id=${_boot_id%%$'\r'*}
+  _boot_id=$(head -n 1 /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r')
+  _boot_id=${_boot_id%%${_CR}*}
 fi
 [ -z "$_boot_id" ] && _boot_id="fallback_$(date +%s 2>/dev/null || echo 0)"
 
 # 2) 同一次开机幂等守卫：防止 post-fs-data 被重复调用导致 boot_count 误增
 _prev_pfs=''
 [ -r "$RUNDIR/boot.post_fs_id" ] && IFS= read -r _prev_pfs < "$RUNDIR/boot.post_fs_id" 2>/dev/null
-_prev_pfs=${_prev_pfs%%$'\r'*}
+_prev_pfs=${_prev_pfs%%${_CR}*}
 if [ -n "$_prev_pfs" ] && [ "$_prev_pfs" = "$_boot_id" ]; then
   exit 0
 fi
@@ -38,13 +59,16 @@ printf 'post_fs_data\n' > "$RUNDIR/boot.stage" 2>/dev/null
 # 3) 新开机清理上次关机/崩溃遗留的陈旧锁与 PID，避免卡死启动流程
 rm -rf "$RUNDIR/apply.lock" "$RUNDIR/config.lock" "$RUNDIR/scened.lock" 2>/dev/null
 rm -f "$RUNDIR/scened.pid" "$RUNDIR/boot.applied_id" "$RUNDIR/boot.service_id" "$RUNDIR/boot.completed_id" 2>/dev/null
+# 电池过热闩锁是单次开机运行态，跨重启不残留（仍过热时 scened 首 tick 按
+# 42 触发重新闩锁；41°C 回差带内重启后不被旧闩锁误停顶 CPU）
+rm -f "$RUNDIR/fence_batt_hot" "$RUNDIR/fence_batt_hot.state" 2>/dev/null
 
 # v2.2.6：首装也可能在启动早期卡死，不能再以“尚未生成 backup.tsv/state”跳过计数。
 # 每次完整启动由 boot_completed 清零；任何未进入 boot_completed 的启动都会累计。
 CNT=$RUNDIR/boot_count
 n=0
 [ -r "$CNT" ] && IFS= read -r n < "$CNT" 2>/dev/null
-n=${n%%$'\r'*}
+n=${n%%${_CR}*}
 case "$n" in
   ''|*[!0-9]*) n=0 ;;
 esac
@@ -123,8 +147,33 @@ if [ "$n" -ge 5 ]; then
   # settings.bak 保留，开机后用户执行 ctl.sh restore 可补还原。
   # A) PPM 归属回滚
   _ppm_max=/proc/ppm/policy/hard_userlimit_max_cpu_freq
-  if [ -f "$_ppm_max" ] && [ -s "$RUNDIR/ppm.saved" ]; then
-    for _pidx in 0 1 2; do
+  # 实际簇号推导（与 common.sh ppm_cluster_indices 同口径）：PPM 节点行 + ppm.saved + mine.ppm_* 并集，4 簇 idx3 不漏
+  _guard_ppm_indices() {
+    {
+      if [ -r "$_ppm_max" ]; then
+        awk '{
+          idx = ""
+          if (match($0, /\[[0-9]+\]/)) idx = substr($0, RSTART + 1, RLENGTH - 2)
+          else if (match($0, /[Cc]luster[[:space:]]*[0-9]+/)) { s = substr($0, RSTART, RLENGTH); gsub(/[^0-9]/, "", s); idx = s }
+          else if (match($0, /^[[:space:]]*[0-9]+/)) { s = substr($0, RSTART, RLENGTH); gsub(/[^0-9]/, "", s); idx = s }
+          if (idx != "" && idx + 0 <= 63) print idx + 0
+        }' "$_ppm_max" 2>/dev/null
+      fi
+      if [ -s "$RUNDIR/ppm.saved" ]; then
+        awk '$1 ~ /^[0-9]+$/ && $1 + 0 <= 63 { print $1 + 0 }' "$RUNDIR/ppm.saved" 2>/dev/null
+      fi
+      for _mf2 in "$RUNDIR"/mine.ppm_*; do
+        [ -f "$_mf2" ] || continue
+        _mi=${_mf2##*mine.ppm_}
+        case "$_mi" in ''|*[!0-9]*) continue ;; esac
+        [ "$_mi" -le 63 ] 2>/dev/null && printf '%s\n' "$_mi"
+      done
+    } | sort -n -u | tr '\n' ' '
+  }
+  if [ -f "$_ppm_max" ]; then
+    _guard_indices=$(_guard_ppm_indices)
+    [ -n "$_guard_indices" ] || _guard_indices='0 1 2'
+    for _pidx in $_guard_indices; do
       _pmf="$RUNDIR/mine.ppm_${_pidx}"
       [ -r "$_pmf" ] || continue
       _pmine=$(head -n 1 "$_pmf" 2>/dev/null | tr -cd '0-9')
@@ -169,9 +218,21 @@ if [ "$n" -ge 5 ]; then
   if [ -f "$RUNDIR/backup.tsv" ]; then
     while IFS='|' read -r node val; do
       [ -n "$node" ] && [ -f "$node" ] || continue
+      # 白名单校验必须在特殊后缀分支之前：伪造的 */input_suspend 等后缀路径一律拒绝
+      if ! _fb_node_allowed "$node"; then
+        echo "guard skip disallowed backup node: $node" >> "$RUNDIR/log/module.log" 2>/dev/null
+        continue
+      fi
       case "$node" in
-        */input_suspend) printf '0\n' > "$node" 2>/dev/null ;;
-        */charging_enabled|*/en_power_path) printf '1\n' > "$node" 2>/dev/null ;;
+        */input_suspend)
+          # 写记录原值 val（0/1），无有效记录才默认 0
+          case "$val" in 0|1) _chg_tgt=$val ;; *) _chg_tgt=0 ;; esac
+          printf '%s\n' "$_chg_tgt" > "$node" 2>/dev/null
+          ;;
+        */charging_enabled|*/en_power_path)
+          case "$val" in 0|1) _chg_tgt=$val ;; *) _chg_tgt=1 ;; esac
+          printf '%s\n' "$_chg_tgt" > "$node" 2>/dev/null
+          ;;
         */scaling_max_freq)
           _pol_dir=${node%/*}
           _pol_id=${_pol_dir##*/}
@@ -200,15 +261,18 @@ if [ "$n" -ge 5 ]; then
           printf '%s\n' "$_target" > "$node" 2>/dev/null || continue
           _after=$(head -n 1 "$node" 2>/dev/null | tr -d '\r\n')
           if [ "$_after" = "$_target" ]; then
-            rm -f "$_mf" 2>/dev/null
+            rm -f "$_mf" "$RUNDIR/mine.floor_${_pol_id}" 2>/dev/null
           else
             echo "guard CPU restore verify failed: $_pol_id" >> "$RUNDIR/log/module.log" 2>/dev/null
           fi
           ;;
-        *) printf '%s\n' "$val" > "$node" 2>/dev/null ;;
+        *)
+          printf '%s\n' "$val" > "$node" 2>/dev/null
+          ;;
       esac
     done < "$RUNDIR/backup.tsv"
   fi
 
 fi
+rm -f /data/adb/hyperservo/mtk_ro.cache 2>/dev/null
 exit 0

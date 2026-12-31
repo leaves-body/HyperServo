@@ -3,17 +3,26 @@
 
   <h1>HyperServo</h1>
 
-  <p><b>HyperServo for Redmi K70 Ultra</b><br />
-  Adaptive scene-aware tuning module for the Redmi K70 Ultra (rothko)</p>
+  <p><b>HyperServo for Xiaomi / Redmi / POCO</b><br />
+  Universal scene-aware tuning module · Rust daemon · Dimensity / Snapdragon</p>
 
   <p>
     <a href="README.md">中文</a>
     ·
-    <a href="https://leaves-body.github.io/K70U-SmartGov/">Website</a>
+    <a href="https://leaves-body.github.io/HyperServo/">Website</a>
     ·
-    <a href="https://github.com/leaves-body/K70U-SmartGov/releases">Releases</a>
+    <a href="https://github.com/leaves-body/HyperServo/releases">Releases</a>
     ·
-    <a href="https://github.com/leaves-body/K70U-SmartGov/issues">Issues</a>
+    <a href="https://github.com/leaves-body/HyperServo/issues">Issues</a>
+  </p>
+
+  <p>
+    <a href="https://github.com/leaves-body/HyperServo/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/leaves-body/HyperServo?label=release&color=2f3640&labelColor=555" /></a>
+    <a href="https://github.com/leaves-body/HyperServo/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/leaves-body/HyperServo?label=stars&color=2f3640&labelColor=555" /></a>
+    <a href="https://github.com/leaves-body/HyperServo/issues"><img alt="issues" src="https://img.shields.io/github/issues/leaves-body/HyperServo?label=issues&color=2f3640&labelColor=555" /></a>
+    <img alt="android" src="https://img.shields.io/badge/Android-14%2B-3ddc84?labelColor=555" />
+    <img alt="root" src="https://img.shields.io/badge/Magisk%20KernelSU%20APatch-8b5cf6?labelColor=555" />
+    <img alt="version" src="https://img.shields.io/badge/version-v3.0.0-3277f6?labelColor=555" />
   </p>
 </div>
 
@@ -21,9 +30,12 @@
 
 ## About
 
-**HyperServo** is a scene-aware tuning module built specifically for the
-**Redmi K70 Ultra / Xiaomi 14T Pro** (codename `rothko`, Dimensity 9300+,
-HyperOS). Works with Magisk / KernelSU / APatch. Every parameter it touches
+**HyperServo** is a universal scene-aware tuning module for
+**Xiaomi / Redmi / POCO** devices (Dimensity / Snapdragon, HyperOS incl.
+HyperOS 4). Module id `hyperservo`, companion app `com.hyperservo.app`,
+currently **v3.0.0 (stable)**. A native Rust daemon handles scheduling/tuning/
+telemetry; Shell handles fence/Joyose/refresh linkage (the display fence is
+off by default and opt-in from the app). 81 config keys. Works with Magisk / KernelSU / APatch. Every parameter it touches
 can be fully restored.
 
 Flash it and forget it — no setup required. The module detects what you are
@@ -33,8 +45,10 @@ in real time: battery-friendly for daily use, full power for games, automatic
 cool-down when hot. Boot failures roll back automatically, so it is safe even
 with temporary root.
 
-> Independently developed and tuned on a real K70 Ultra.
-> **Other devices are not guaranteed to work. Back up before flashing.**
+> Independently developed, tuned on a real K70 Ultra and generalized.
+> **Unsupported features are greyed out; missing nodes yield gracefully.
+> Back up before flashing.**
+
 
 ## Why HyperServo
 
@@ -44,9 +58,9 @@ with temporary root.
 | **Scene-aware scheduling** | Three profiles auto-switch with per-app policies: gaming / daily / screen-off / night / low battery / overheating / charging |
 | **Battery + smoothness** | Light-load power saving, instant ramp-up in the foreground, full power in games |
 | **Deep thermal control** | Separate CPU / battery temperature sensing to avoid false throttling; charging thermal guard (46°C) protects the battery |
-| **Smart GPU capping** | 45% cap in Powersave, 85% in Balanced, full speed in Performance; MTK GED backend supported |
+| **Smart GPU capping** | 45% cap in Powersave, 70% in Balanced, full speed in Performance; Dimensity GED / Snapdragon GPU backends |
 | **WebUI + Manager app** | The module WebUI is a lightweight status/emergency entry; full telemetry, settings and diagnostics live in the HyperServo Manager app |
-| **Safe & reversible** | Full backup/restore of every node, auto-rollback after repeated boot failures, device guard against wrong-device flashing, no partition writes |
+| **Safe & reversible** | Full backup/restore of every node, auto-rollback after repeated boot failures, capability probing and conflict-module detection, no partition writes |
 
 ## How it works
 
@@ -64,28 +78,60 @@ with temporary root.
    supported in three node formats); `restore` only undoes HyperServo's own
    changes and never touches stock settings.
 
-## Download
+## Download (v3.0.0 stable)
 
-- **Module**: [HyperServo-module.zip](https://github.com/leaves-body/K70U-SmartGov/releases/latest/download/HyperServo-module.zip) — direct link, always points to the latest release
-- **Manager app**: [HyperServo-Manager-app.apk](https://github.com/leaves-body/K70U-SmartGov/releases/latest/download/HyperServo-Manager-app.apk) — direct link, Android 8.0+
+- **Module**: [HyperServo-module.zip](https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-module.zip) — direct link, always points to the latest release
+- **Manager app**: [HyperServo-Manager-app.apk](https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-Manager-app.apk) — direct link, Android 8.0+
 
 ## Install
 
-1. Download the latest module ZIP from the links above (or the [Releases page](https://github.com/leaves-body/K70U-SmartGov/releases))
+1. Download the latest module ZIP from the links above (or the [Releases page](https://github.com/leaves-body/HyperServo/releases))
 2. Open Magisk / KernelSU / APatch → Modules → Install from storage, pick the ZIP
 3. Reboot — **no configuration needed**, the module starts working automatically
 4. Open the WebUI from your module manager for status and emergency actions; use the HyperServo Manager app for full settings
 
-> Upgrading: just flash the new ZIP over the old one; existing config is kept
-> and migrated. Disabling/uninstalling restores everything with no leftovers.
+> v3.0.0 is a brand-new module id and app package and does not overlay the
+> old one: export config in the old app, disable the old module
+> (k70u_smartgov), flash the new module, install the new app and import.
+> Never run old and new modules together. Bypass charging / charge limit
+> have been removed; the display fence is off by default and opt-in. Disabling/uninstalling restores everything with no leftovers.
 
 ## Safety
 
 - **Boot guard** — auto-disable + rollback after repeated incomplete boots,
   with a snapshot saved to `log/guard-snapshot.log`
-- **Device guard** — refuses to activate on non-`rothko` devices
+- **Universal adaptation** — capability/topology probing for Xiaomi / Redmi /
+  POCO (Dimensity / Snapdragon); unsupported features are greyed out and
+  missing nodes yield gracefully; conflict-module detection included
 - **Backup/restore** — `ctl.sh restore` reverts everything in one command
 - **Write whitelist** — only supported kernel nodes may be written
+
+## Changelog
+
+### v3.0.0 (stable, current) — Rust daemon · full rename · universal · companion app v3.0.0
+- **Rust daemon**: scheduling/tuning/telemetry moved into a native Rust daemon;
+  config saves hot-reload without restart; the watchdog distinguishes crashes
+  from intentional stops. Fence/Joyose/refresh linkage stays in Shell.
+- **Universal**: Xiaomi / Redmi / POCO, Dimensity / Snapdragon, HyperOS
+  (incl. HyperOS 4); unsupported features greyed out, missing nodes yield,
+  conflict-module detection included.
+- **Power-saving default**: powersave resident for daily use, auto-escalates to
+  Balanced under load; Balanced GPU cap 70%.
+- **Bypass removed**: bypass charging / charge-limit protection deleted; legacy
+  config keys are ignored and pinned to 0.
+- **Fence off by default**: the game display fence (refresh-rate/Joyose
+  linkage) is off by default and does not force display policy — enable it
+  yourself in the app if you want it.
+- **Full rename**: module id `hyperservo`, app `com.hyperservo.app`; a brand-new
+  module and app that do not overlay the old one. Existing users: disable the
+  old module, export config in the old app, import in the new app, and never
+  run old and new together. 81 config keys.
+
+### v2.3.4 — daemon race fixes · node-read hardening · renamed HyperServo · Manager v1.3.4
+- Fixed daemon restart races and hardened node reads; product renamed to
+  **HyperServo** (formerly K70U SmartGov) with id/package unchanged at the
+  time (fully renamed in v3.0.0, see above). Manager v1.3.4: touch polish and
+  a serialized reload queue.
 
 ## License
 

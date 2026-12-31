@@ -1,6 +1,6 @@
-id=k70u_smartgov
+id=hyperservo
 name=HyperServo
-version=v2.3.4
-versionCode=71
+version=v3.0.0
+versionCode=95
 author=酷安@神策ovo
-description=原厂温控优先，游戏温度渐进稳帧，Redmi K70 至尊版(rothko/天玑9300+)专用：场景调度+百分比精确封顶+PPM双锁+GPU限频+充电温控，省电流畅兼得，全参数可还原
+description=原厂温控优先，游戏温度渐进稳帧，Xiaomi / Redmi / POCO 通用：场景调度+百分比精确封顶+GPU限频+充电温控，省电流畅兼得，全参数可还原

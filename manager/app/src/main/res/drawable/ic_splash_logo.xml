@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 启动屏专用 HyperOS 圆角图标（108dp 安全区内居中 68dp 圆角卡片 + 白色 S），不动桌面 mipmap 图标，勿删 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#3B6DF6"
+        android:pathData="M41,20H67A21,21 0 0,1 88,41V67A21,21 0 0,1 67,88H41A21,21 0 0,1 20,67V41A21,21 0 0,1 41,20Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M61.92,45.29H52.42A4.75,4.75 0 0,0 52.42,54.79H55.58A4.75,4.75 0 0,1 55.58,64.29H46.08" />
+</vector>

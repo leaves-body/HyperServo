@@ -8,8 +8,8 @@
 #    4) 校验守护进程存活（已运行则跳过，不重复启动）。
 # ==========================================================
 MODDIR=${0%/*}
-export K70U_ROOT="$MODDIR"
-RUNDIR=/data/adb/k70u_smartgov
+export HYPERSERVO_ROOT="$MODDIR"
+RUNDIR=/data/adb/hyperservo
 CTL="$MODDIR/bin/ctl.sh"
 mkdir -p "$RUNDIR/log" 2>/dev/null
 
@@ -21,7 +21,9 @@ fi
 [ -f "$CTL" ] || exit 0
 . "$MODDIR/bin/common.sh"
 
-_bid=$(boot_id_get)
+# 主 shell 缓存并 export boot_id，ctl 子进程继承零 fork
+_boot_id_cached
+_bid=$_BOOT_ID_VAL
 _prev_cid=''
 [ -r "$RUNDIR/boot.completed_id" ] && _prev_cid=$(read1 "$RUNDIR/boot.completed_id" 2>/dev/null) || _prev_cid=''
 if [ -n "$_prev_cid" ] && [ "$_prev_cid" = "$_bid" ]; then
@@ -34,6 +36,14 @@ printf '%s\n' "$_bid" > "$RUNDIR/boot.completed_id" 2>/dev/null
 printf 'boot_completed\n' > "$RUNDIR/boot.stage" 2>/dev/null
 
 cleanup_stale_locks
+
+# service.sh 本次开机已跑则已清过热闩锁（且同 boot 内可能已重新触发，不可再清）；
+# service 未跑（管理器不支持 late_start 等）时在此补清跨重启残留闩锁
+_svc_id=''
+[ -r "$RUNDIR/boot.service_id" ] && _svc_id=$(read1 "$RUNDIR/boot.service_id" 2>/dev/null) || _svc_id=''
+if [ "$_svc_id" != "$_bid" ]; then
+  rm -f "$RUNDIR/fence_batt_hot" "$RUNDIR/fence_batt_hot.state" 2>/dev/null
+fi
 
 # v2.2.6：非目标机型不执行任何 settings/档位写入；启动已完成仍清零失败计数。
 if ! device_ok; then

@@ -9,20 +9,45 @@
 #       避免与 boot-completed.sh 重复调参。
 # ==========================================================
 MODDIR=${0%/*}
-export K70U_ROOT="$MODDIR"
-RUNDIR=/data/adb/k70u_smartgov
+export HYPERSERVO_ROOT="$MODDIR"
+RUNDIR=/data/adb/hyperservo
 CTL="$MODDIR/bin/ctl.sh"
 mkdir -p "$RUNDIR/log" 2>/dev/null
 
-# 1) 统一停用检查：绝不自动解除用户停用、管理器停用或 Bootloop 自动保护
+# 1) 统一停用检查：绝不自动解除用户停用、管理器停用或 Bootloop 自动保护；
+#    若存在未还原的恢复依据，执行一次幂等兜底还原但不启动守护。
 if [ -f "$MODDIR/remove" ] || [ -f "$MODDIR/disable" ] ||    [ -f "$RUNDIR/guard.disabled" ] || [ -f "$RUNDIR/user.disabled" ] ||    [ -f "$RUNDIR/disabled" ]; then
+  _need_rec=0
+  for _rf in "$RUNDIR/backup.tsv" "$RUNDIR/settings.bak" "$RUNDIR/ppm.saved" \
+             "$RUNDIR/joyose.bak" "$RUNDIR/joyose.suppressed" "$RUNDIR/gpu.state" \
+             "$RUNDIR/restore.pending" \
+             "$RUNDIR/fast_chg.active" "$RUNDIR/bypass_chg.active" "$RUNDIR/zram.applied"; do
+    [ -f "$_rf" ] && _need_rec=1 && break
+  done
+  if [ "$_need_rec" -eq 0 ]; then
+    for _mf in "$RUNDIR"/mine.*; do
+      [ -f "$_mf" ] || continue
+      case "$_mf" in */mine.boot_id) continue ;; esac
+      _need_rec=1 && break
+    done
+  fi
+  if [ "$_need_rec" -eq 1 ] && [ -f "$MODDIR/bin/common.sh" ]; then
+    . "$MODDIR/bin/common.sh"
+    if ! restore_all >/dev/null 2>&1; then
+      # 还原失败不吞：记日志 + 落 restore.pending，下次开机/停用检查继续重试（成功时 restore_all 自行清除）
+      printf '1\n' > "$RUNDIR/restore.pending" 2>/dev/null
+      echo "[$(date '+%m-%d %H:%M:%S' 2>/dev/null)] [service] ERROR: 停用状态兜底还原未完全成功，已保留恢复依据与 restore.pending" >> "$RUNDIR/log/module.log" 2>/dev/null
+    fi
+  fi
   exit 0
 fi
 
 [ -f "$CTL" ] || exit 0
 . "$MODDIR/bin/common.sh"
 
-_bid=$(boot_id_get)
+# 主 shell 缓存并 export boot_id，ctl/scened 子进程继承零 fork
+_boot_id_cached
+_bid=$_BOOT_ID_VAL
 _prev_sid=''
 [ -r "$RUNDIR/boot.service_id" ] && _prev_sid=$(read1 "$RUNDIR/boot.service_id" 2>/dev/null) || _prev_sid=''
 
@@ -43,6 +68,8 @@ if [ -n "$_prev_sid" ] && [ "$_prev_sid" = "$_bid" ]; then
   fi
 fi
 
+# 新开机（同 boot 重跑已在上方幂等分支退出）：清上次开机电池过热闩锁残留
+rm -f "$RUNDIR/fence_batt_hot" "$RUNDIR/fence_batt_hot.state" 2>/dev/null
 printf '%s\n' "$_bid" > "$RUNDIR/boot.service_id" 2>/dev/null
 printf 'service\n' > "$RUNDIR/boot.stage" 2>/dev/null
 
@@ -73,6 +100,7 @@ if [ -n "$_bid" ]; then
       _i=$((_i + 1))
     done
     [ "$(getprop sys.boot_completed 2>/dev/null)" = "1" ] || exit 0
+    [ ! -f "$RUNDIR/guard.disabled" ] && [ ! -f "$MODDIR/disable" ] || exit 0
     printf '0\n' > "$RUNDIR/boot_count" 2>/dev/null
   ) </dev/null >/dev/null 2>&1 &
 fi

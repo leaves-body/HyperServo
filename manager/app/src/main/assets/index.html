@@ -1,0 +1,1865 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>HyperServo</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/core.css">
+<link rel="stylesheet" href="css/overlays.css">
+<script src="js/boot.js"></script>
+</head>
+<body>
+<div id="sgBgLayer" aria-hidden="true"></div>
+<div id="sgBgScrim" aria-hidden="true"></div>
+<div id="sgSplashBg" aria-hidden="true"></div>
+<div id="sgFlyLayer" aria-hidden="true">
+  <div class="sg-fly-anchor">
+    <div class="sg-fly-halo" id="sgFlyHalo"></div>
+    <div id="sgMorphIcon">
+      <div id="sgMorphCard"></div>
+      <svg id="sgMorphSvg" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M34,13H22A6,6 0 0,0 22,25H26A6,6 0 0,1 26,37H14"/>
+      </svg>
+    </div>
+    <div id="sgSplashTitle">HyperServo</div>
+  </div>
+</div>
+
+<div class="top-scrim" aria-hidden="true"></div>
+
+<div id="sgTopBlur" aria-hidden="true"></div>
+<header class="hdr sg-hdr-s3" id="mainHdr">
+  <div class="sg-h-left">
+    <button type="button" class="sg-h-menu" id="bDrawerOpen" title="菜单" aria-label="打开侧边栏">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="16" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+    </button>
+  </div>
+  <div class="sg-h-text">
+    <div class="hdr-title" id="pgTitle">HyperServo</div>
+    <div class="hdr-sub" id="pgSub">Xiaomi</div>
+  </div>
+  <div class="sg-h-right">
+    <button class="refresh-btn sg-h-ref" id="bRefresh" title="刷新" aria-label="刷新">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 12a9 9 0 1 1-2.6-6.4"/><polyline points="21 3 21 9 15 9"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<!-- ==================== 1. 主页 ==================== -->
+<main class="page on" id="pg-home">
+  <div class="ver-compat" id="verCompatBar">
+    <span class="vc-dot"></span>
+    <div class="vc-tx" id="verCompatTxt"><b>本机模块版本偏旧</b>，建议升级至 v3.1.0-beta1 或更高以启用完整特性</div>
+    <button class="vc-go" id="bVerCompatGo">去更新</button>
+    <button class="vc-x" id="bVerCompatClose" aria-label="不再提示">✕</button>
+  </div>
+  <!-- 顶部 HyperOS 调度引擎主卡 -->
+  <div class="sg-hero-stage" id="heroStage">
+    <div class="sg-doll-actor pose-sit" id="dollHeroHost" role="button" aria-label="小蝶">
+      <div class="sg-doll-bubble"></div>
+      <div class="xd-vp"><canvas class="xd-cv"></canvas></div>
+    </div>
+    <div class="hero-banner hero-balanced" id="heroTile">
+    <div class="hero-sheen"></div>
+    <div class="hero-orb-aura"></div>
+    <div class="hero-top">
+      <div class="hero-pill"><span class="hero-dot"></span><span id="heroPillTxt">运行中</span></div>
+      <div class="hero-ver-tag" id="heroVer">v—</div>
+    </div>
+    <div class="hero-body-row">
+      <div class="hero-main">
+        <div class="st" id="heroState">读取中…</div>
+        <div class="pid" id="heroPid">守护: —</div>
+      </div>
+      <div class="hero-side">
+        <svg class="hero-mark hero-s-logo" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M34,13H22A6,6 0 0,0 22,25H26A6,6 0 0,1 26,37H14"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <!-- 三联核心指标磁贴 -->
+  <div class="tri-tiles">
+    <div class="mini-tile tap" id="tileProfBtn" role="button" tabindex="0">
+      <div class="lb-row"><span class="lb">当前档位</span><svg class="lb-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></div>
+      <div class="val" id="tileProf">—</div>
+      <div class="sub" id="tileModeSub">场景自动</div>
+    </div>
+    <div class="mini-tile">
+      <div class="lb">核心 / 电池温度</div>
+      <div class="val" id="tileTemp">—</div>
+      <div class="sub" id="tileThermSub">温控正常</div>
+    </div>
+    <div class="mini-tile">
+      <div class="lb">电量与功耗</div>
+      <div class="val" id="tileBatt">—</div>
+      <div class="sub" id="tilePowerSub">—</div>
+    </div>
+  </div>
+
+  <!-- 冲突调度模块告警条 -->
+  <div class="conflict-banner" id="conflictBanner" style="display:none">
+    <div class="cb-ic">!</div>
+    <div class="cb-tx"><b id="conflictTitle">检测到潜在冲突模块</b><span id="conflictDesc"></span></div>
+    <button type="button" class="cb-close" id="bDismissConflict" aria-label="不再提示">不再提示</button>
+  </div>
+
+  <!-- 实时多簇 CPU & GPU 迷你仪表盘 -->
+  <div class="card">
+    <div class="card-hd">处理器实时负载 <span id="homeFgBadge">前台: 无</span></div>
+    <div class="cpu-grid" id="homeCpuGrid">
+      <div class="cpu-pill-box"><div class="nm">能效簇</div><div class="fq">—</div><div class="mx">上限 —</div><div class="mini-track"><div class="mini-fill" style="width:0%"></div></div></div>
+      <div class="cpu-pill-box"><div class="nm">性能簇</div><div class="fq">—</div><div class="mx">上限 —</div><div class="mini-track"><div class="mini-fill" style="width:0%"></div></div></div>
+      <div class="cpu-pill-box"><div class="nm">超大核</div><div class="fq">—</div><div class="mx">上限 —</div><div class="mini-track"><div class="mini-fill" style="width:0%"></div></div></div>
+    </div>
+    <div class="gpu-strip">
+      <div class="row-ic amber" style="width:34px;height:34px;border-radius:11px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+      <div class="tx">
+        <div class="tx-hd"><b id="homeGpuTitle">GPU</b><span id="infoGpu">—</span></div>
+        <div class="mini-track"><div class="mini-fill" id="homeGpuBar" style="width:0%;background:linear-gradient(90deg,#16a34a,#34d399)"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 运行详情卡片 -->
+  <div class="card">
+    <div class="card-hd">调度与设备信息</div>
+    <div class="kv-row">
+      <div class="row-ic blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+      <div class="kv-tx"><div class="kv-k">调度来源与前台</div><div class="kv-v" id="infoSource">—</div></div>
+    </div>
+    <div class="kv-row">
+      <div class="row-ic green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="16" height="10" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/></svg></div>
+      <div class="kv-tx"><div class="kv-k">电池与屏幕状态</div><div class="kv-v" id="infoBatt">—</div></div>
+    </div>
+    <div class="kv-row">
+      <div class="row-ic slate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg></div>
+      <div class="kv-tx"><div class="kv-k">设备平台</div><div class="kv-v" id="infoDevice">Xiaomi</div></div>
+    </div>
+  </div>
+
+  <!-- 快捷入口 -->
+  <div class="quick-links">
+    <div class="qlink" onclick="openExternal(LINK_DOWNLOAD)">
+      <div class="row-ic blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
+      <div class="tx"><b>模块下载</b><span>官网下载页</span></div>
+    </div>
+    <div class="qlink" onclick="openExternal(LINK_GUIDE)">
+      <div class="row-ic green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></div>
+      <div class="tx"><b>使用教程</b><span>参数与常见问题</span></div>
+    </div>
+  </div>
+</main>
+
+<!-- ==================== 2. 调试 ==================== -->
+<main class="page" id="pg-debug">
+  <div class="ro-tip-bar" id="roBarDbg"><span>只读模式：可查看实时硬件遥测，调频与分应用修改已锁定</span></div>
+  <div class="card">
+    <div class="card-hd">快速切换档位 <span id="lockBadge">自动</span></div>
+    <div class="mode-pills">
+      <button class="mpill" id="p_auto" onclick="setProfile('auto')">自动</button>
+      <button class="mpill" id="p_balanced" onclick="setProfile('balanced')">均衡</button>
+      <button class="mpill" id="p_powersave" onclick="setProfile('powersave')">省电</button>
+      <button class="mpill" id="p_performance" onclick="setProfile('performance')">性能</button>
+    </div>
+    <div class="ps-sub-wrap" id="psSubWrap">
+      <div class="ps-seg-slim">
+        <button type="button" id="psStdBtn" class="on" onclick="setPowersaveUltra(0)">标准 · 不降刷</button>
+        <button type="button" id="psUltraBtn" onclick="setPowersaveUltra(1)">极致 · 60Hz</button>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-hd">
+      实时频率与温度遥测
+      <select id="liveInterval" style="padding:4px 8px;font-size:11.5px">
+        <option value="0">手动刷新</option>
+        <option value="2000">2s 实时</option>
+        <option value="3000" selected>3s 均衡</option>
+        <option value="5000">5s 刷新</option>
+      </select>
+    </div>
+    <div id="clusterMeters"></div>
+    <div class="meter" style="margin-top:10px">
+      <div class="meter-hd"><b id="gpuMeterTitle">GPU</b><span id="gpuMeterTxt">—</span></div>
+      <div class="track"><div class="fill gpu" id="gpuMeterBar" style="width:0%"></div></div>
+    </div>
+    <svg class="spark" id="sparkSvg" viewBox="0 0 300 54" preserveAspectRatio="none"></svg>
+  </div>
+
+  <div class="card">
+    <div class="card-hd">游戏温控诊断 <span>实时真实节点</span></div>
+    <div class="diag-grid">
+      <div class="diag-box"><div class="k">当前温控状态</div><div class="v" id="dgTherm">—</div></div>
+      <div class="diag-box"><div class="k">游戏调度状态</div><div class="v" id="dgGame">—</div></div>
+      <div class="diag-box"><div class="k">温度变化趋势</div><div class="v" id="dgTrend">—</div></div>
+      <div class="diag-box"><div class="k">系统原厂温控</div><div class="v" id="dgSys">—</div></div>
+    </div>
+  </div>
+
+  <div class="card" id="cardGpuCtrl">
+    <div class="card-hd"><span class="card-hd-l">GPU 频率上限锁定<button type="button" class="help-q" id="bHelpGpu" aria-label="GPU限频说明">?</button></span> <span id="gpuCur">未锁定</span></div>
+    <div class="sw-row gpu-sw-row">
+      <div class="tx"><b>模块接管 GPU 调频</b><span>关闭后让位给第三方 GPU 调速器或独立调频模块</span></div>
+      <button class="sw on" id="swGpuCtrl" aria-label="模块接管 GPU 调频"></button>
+    </div>
+    <div class="sw-row gpu-cap-row" id="gpuCapRow">
+      <div class="tx"><b>临时手动封顶</b><span>开启后可自定义最高频率上限，关闭即解除</span></div>
+      <button class="sw" id="swGpuCap" aria-label="临时手动封顶"></button>
+    </div>
+    <div class="gpu-fold-box" id="gpuFoldBox">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px">
+        <b style="font-size:22px;color:var(--accent);font-variant-numeric:tabular-nums"><span id="gpuVal">55</span>%</b>
+        <span id="gpuMhzHint" style="font-size:11.5px;color:var(--sub);font-variant-numeric:tabular-nums">约 715 MHz · 吸附最近 OPP</span>
+      </div>
+      <input type="range" id="gpuSlider" min="10" max="100" step="5" value="55">
+      <button class="btn primary" id="bGpuApply" style="width:100%;margin-top:12px">应用上限锁定</button>
+    </div>
+    <div class="gpu-bal-wrap" id="gpuBalWrap">
+      <button type="button" class="gpu-bal-row" id="bGpuBalToggle" aria-expanded="false">
+        <div class="tx"><b>均衡档 GPU 封顶</b><span>默认 70%；点此展开调整上限</span></div>
+        <div class="gpu-bal-r">
+          <span class="gpu-bal-pill" id="gpuBalBadge">70%</span>
+          <svg class="gpu-bal-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 6.2L8 10l3.8-3.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </button>
+      <div class="gpu-bal-panel" id="gpuBalPanel">
+        <div class="gpu-bal-chips" id="gpuBalChips">
+          <button type="button" class="gpu-chip" data-pct="0">不限</button>
+          <button type="button" class="gpu-chip" data-pct="60">60%</button>
+          <button type="button" class="gpu-chip" data-pct="70">70%</button>
+          <button type="button" class="gpu-chip" data-pct="85">85%</button>
+        </div>
+        <div style="display:flex;align-items:baseline;justify-content:space-between;margin:8px 0 6px">
+          <b style="font-size:20px;color:var(--accent);font-variant-numeric:tabular-nums" id="gpuBalVal">70%</b>
+          <span style="font-size:11.5px;color:var(--sub)">保存后热重载生效</span>
+        </div>
+        <input type="range" id="gpuBalSlider" min="0" max="100" step="1" value="70" aria-label="均衡档 GPU 封顶百分比">
+        <div class="gpu-bal-acts">
+          <button type="button" class="btn" id="bGpuBalCancel">取消</button>
+          <button type="button" class="btn primary" id="bGpuBalApply">保存</button>
+        </div>
+      </div>
+    </div>
+    <div class="gpu-yield-tip" id="gpuYieldTip">已让位给第三方 GPU 调速器，模块切档时不再干预任何 GPU 频率节点。</div>
+    <pre class="term" id="outGpu" style="display:none"></pre>
+  </div>
+
+  <div class="card">
+    <div class="card-hd"><span class="card-hd-l">分应用独立策略<button type="button" class="help-q" id="bHelpAppRule" aria-label="分应用刷新率说明">?</button></span> <span id="appRuleCount">0 条规则</span></div>
+    <div class="app-toolbar">
+      <div class="app-act-grid">
+        <button class="btn primary" id="bPickApp">+ 添加应用</button>
+        <button class="btn scan-soft" id="bScanGames">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4"/><path d="M8 10v4"/><circle cx="15.5" cy="11" r="1"/><circle cx="17.5" cy="13" r="1"/></svg>
+          扫描游戏
+        </button>
+      </div>
+    </div>
+    <div class="rule-search-wrap" id="appRuleSearchWrap"><input class="txtin" type="text" id="inAppRuleFilter" placeholder="搜索已配置的应用名称或包名…"></div>
+    <div id="appRuleList"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-hd">内核节点自检（只读）</div>
+    <div class="btn-grid">
+      <button class="btn" id="bDoctor">运行自检 doctor</button>
+      <button class="btn" id="bReload">重载配置 reload</button>
+    </div>
+    <div class="doc-sum" id="docSumBox"><div class="doc-sum-hd"><span>自检结果摘要</span><span id="docSumMeta" style="color:var(--sub);font-weight:600"></span></div><div class="doc-chips" id="docSumChips"></div></div>
+    <pre class="term" id="outDebug">点击按钮查看输出。</pre>
+  </div>
+</main>
+
+<!-- ==================== 3. 日志 ==================== -->
+<main class="page" id="pg-logs">
+  <div class="card">
+    <div class="seg" id="logSeg">
+      <button class="on" data-log="module">模块日志</button>
+      <button data-log="scene">场景日志</button>
+      <button data-log="audit">Root 审计</button>
+    </div>
+    <div class="log-meta-bar">
+      <div class="log-filters" id="logFilterBar">
+        <button class="lf-pill on" data-lf="all">全部</button>
+        <button class="lf-pill" data-lf="warn">仅告警 / 拦截</button>
+      </div>
+      <span class="log-count" id="logCountTxt">共 0 条</span>
+    </div>
+    <div class="log-wrap">
+      <div class="logbox-rich" id="logRichView"><div class="log-empty">点击「刷新日志」加载内容（需在设置开启记录日志）。</div></div>
+      <button class="log-fab" id="bLogBottom">↓ 回到底部</button>
+    </div>
+    <pre class="logbox" id="logView" style="display:none"></pre>
+    <div class="btn-grid" style="margin-top:12px">
+      <button class="btn primary" id="bLogRefresh">刷新日志</button>
+      <button class="btn" id="bLogSave">导出诊断包</button>
+    </div>
+    <div class="btn-grid" style="margin-top:8px">
+      <button class="btn" id="bLogCopy">脱敏复制</button>
+      <button class="btn" id="bLogClear">清屏</button>
+    </div>
+  </div>
+</main>
+
+<!-- ==================== 4. 设置 ==================== -->
+<main class="page" id="pg-settings">
+  <div class="dev-hd">开发者</div>
+  <div class="dev-card" id="bDevHome">
+    <div class="dev-ava"><img src="data:image/jpeg;base64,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" alt="神策ovo" style="width:100%;height:100%;object-fit:cover;display:block"></div>
+    <div class="dev-info">
+      <div class="dev-name">神策ovo</div>
+      <div class="dev-handle">@leaves-body</div>
+    </div>
+    <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--sub);opacity:.7;flex:none"><polyline points="9 18 15 12 9 6"/></svg>
+  </div>
+
+  <div class="ro-tip-bar" id="roBarSet"><span>只读模式：模块参数已锁定，外观与更新设置仍可用</span></div>
+  <div class="card" id="cardNight">
+    <div class="card-hd">夜间与省电触发 <span id="cfgHint" style="color:var(--ok)">已同步</span></div>
+    <div class="sw-row">
+      <div class="tx"><b>夜间省电</b><span>到达设定时段自动省电，亮屏活跃时自动保持流畅</span></div>
+      <button class="sw" id="swNight"></button>
+    </div>
+    <div class="field time-field">
+      <label>夜间时段</label>
+      <input type="hidden" id="tNightStart" value="23:30">
+      <input type="hidden" id="tNightEnd" value="07:00">
+      <div class="tp-range" id="tpNightRange">
+        <button type="button" class="tp-pill" id="btnNightStart" aria-label="选择夜间开始时间">
+          <span class="tp-dot"></span><span id="valNightStart">23:30</span>
+        </button>
+        <span class="tp-arrow">→</span>
+        <button type="button" class="tp-pill" id="btnNightEnd" aria-label="选择夜间结束时间">
+          <span class="tp-dot end"></span><span id="valNightEnd">07:00</span>
+        </button>
+      </div>
+    </div>
+    <div class="field">
+      <label>低电量阈值 (%)</label>
+      <input class="numin" type="number" id="nLowBatt" min="0" max="50" step="5" value="20">
+    </div>
+    <div class="seg-block" id="screenOffSegBlock">
+      <div class="seg-head">
+        <div class="tx">
+          <b>息屏省电</b>
+          <span id="screenOffDesc">熄屏后立即切换省电档，亮屏自动恢复</span>
+        </div>
+      </div>
+      <div class="sg-seg" role="radiogroup" aria-label="息屏省电模式">
+        <button type="button" id="segScrOff" onclick="setScreenOffTier('off')">关闭</button>
+        <button type="button" id="segScrStd" class="on" onclick="setScreenOffTier('std')">标准</button>
+        <button type="button" id="segScrDeep" class="sg-seg-deep" onclick="setScreenOffTier('deep')" aria-expanded="false"><span class="seg-lbl">极致</span><svg class="seg-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 6.2L8 10l3.8-3.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="deep-sub-wrap" id="deepSubWrap">
+        <div class="deep-sub-box">
+          <div class="deep-sub-row">
+            <div class="tx">
+              <b>充电时也启用</b>
+              <span>适合边充边睡：息屏充电满 20 分钟后进入，先留出系统维护与同步窗口</span>
+            </div>
+            <button class="sw" id="swDeepChg" aria-label="充电时也启用"></button>
+          </div>
+          <div class="deep-note">
+            <span class="dot"></span>
+            <span id="deepNoteText">当前策略：<b>未充电息屏 10 分钟</b>进深睡；充电时跳过；听歌 / 导航自动豁免。</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="cardGame">
+    <div class="card-hd">游戏与充电温控</div>
+    <div class="sw-row">
+      <div class="tx"><b>游戏与智能场景加速</b><span>多维负载动态调度：日常省电、中载均衡、重载与游戏自动升档</span></div>
+      <button class="sw" id="swGame"></button>
+    </div>
+    <div class="sw-row">
+      <div class="tx"><b>刷新率锁</b><span>默认跟随系统，被压帧时可锁定目标帧率</span></div>
+      <select id="selSfLock" style="flex:none;min-width:112px;padding:7px 10px;font-size:12.5px">
+        <option value="0">关闭（跟随）</option>
+        <option value="60">锁定 60 Hz</option>
+        <option value="90">锁定 90 Hz</option>
+        <option value="120">锁定 120 Hz</option>
+        <option value="144">锁定 144 Hz</option>
+          <option value="165">锁定 165 Hz</option>
+      </select>
+    </div>
+    <div class="sw-row" id="rowSfScope">
+      <div class="tx"><b>刷新率锁范围</b><span>分应用策略始终优先；选全局可锁日常与省电档</span></div>
+      <select id="selSfScope" style="flex:none;min-width:112px;padding:7px 10px;font-size:12.5px">
+        <option value="game">仅游戏 / 性能档</option>
+        <option value="global">全局亮屏生效</option>
+      </select>
+    </div>
+    <div class="sw-row" id="rowMtkTune">
+      <div class="tx"><b style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">MTK 游戏节点联动<span class="dev-badge accent">天玑</span></b><span>FPSGO / GED 余量 / MIgT 场景联动</span></div>
+      <button class="sw" id="swMtkTune"></button>
+    </div>
+    <div class="sw-row" id="rowQcomGpuTune">
+      <div class="tx"><b style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">骁龙 Adreno GPU 场景调优<span class="dev-badge accent">骁龙</span></b><span>游戏降抢先限频与唤醒延迟，日常/省电开启总线分离省电</span></div>
+      <button class="sw" id="swQcomGpuTune"></button>
+    </div>
+    <div class="field">
+      <label>游戏防掉档粘滞 (秒)</label>
+      <input class="numin" type="number" id="nSticky" min="0" max="600" step="15" value="60">
+    </div>
+    <div class="field">
+      <label>充电时默认档位</label>
+      <select id="selCharge">
+        <option value="auto">跟随自动</option>
+        <option value="balanced">均衡</option>
+        <option value="powersave">省电</option>
+        <option value="performance">性能</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>充电电池过热降档 (°C)</label>
+      <input class="numin" type="number" id="nChgTherm" min="0" max="55" step="1" value="45">
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-hd">高阶与实验（需签署免责）</div>
+    <div class="sw-row">
+      <div class="tx"><b style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">开发者模式<span class="dev-badge danger">高风险</span></b><span>未开启不应用；关闭将自动还原全部默认安全值</span></div>
+      <button class="sw" id="swDevMode"></button>
+    </div>
+    <div class="upd-row" id="bEnterDevMode" role="button" tabindex="0" style="display:none">
+      <div class="tx"><b style="display:block;font-size:14px;font-weight:750">进入开发者模式</b><span id="devEntrySub" style="display:block;font-size:11.5px;color:var(--sub);margin-top:2px">温控配置 · 多簇控频 · 恒温充电 · 硬件诊断</span></div>
+      <div style="display:flex;align-items:center;gap:6px;flex:none">
+        <span class="dev-badge accent" id="devEntryTag">系统默认</span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--sub);opacity:.7"><polyline points="9 18 15 12 9 6"/></svg>
+      </div>
+    </div>
+  </div>
+  
+
+  
+  
+
+  
+
+  <div class="card">
+    <div class="card-hd">界面与模块维护</div>
+    <div class="sw-row">
+      <div class="tx"><b>外观模式</b><span>支持自动跟随系统深浅色</span></div>
+      <select id="selTheme" style="flex:none;min-width:116px;padding:7px 10px;font-size:12.5px">
+        <option value="auto">跟随系统</option>
+        <option value="light">浅色</option>
+        <option value="dark">深色</option>
+      </select>
+    </div>
+    <div class="sw-row">
+      <div class="tx"><b id="setLangTitle">显示语言</b><span id="setLangSub">切换引导页与核心界面显示语言</span></div>
+      <select id="selLang" style="flex:none;min-width:116px;padding:7px 10px;font-size:12.5px">
+        <option value="zh-CN">简体中文</option>
+        <option value="zh-TW">繁體中文</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+    <div class="sw-row">
+      <div class="tx"><b>高级微交互动效</b><span>弹簧底栏、呼吸光环、卡片微光与数字跳动</span></div>
+      <button class="sw on" id="swMotion"></button>
+    </div>
+    <div class="sw-row">
+      <div class="tx"><b>记录运行日志</b><span>排查问题时开启，日常建议关闭</span></div>
+      <button class="sw" id="swLog"></button>
+    </div>
+    <div class="upd-row" id="bCheckUpdate" role="button" tabindex="0">
+      <div class="tx"><b style="display:block;font-size:14px;font-weight:700">检查版本更新</b><span id="updRowSub" style="display:block;font-size:11.5px;color:var(--sub);margin-top:2px">客户端 v3.0.0 · 模块读取中</span></div>
+      <div style="display:flex;align-items:center;gap:6px;flex:none">
+        <span class="scan-tag" id="updRowBadge">GitHub</span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--sub);opacity:.7"><polyline points="9 18 15 12 9 6"/></svg>
+      </div>
+    </div>
+    <div class="sec-sub-label">配置备份与迁移</div>
+    <div class="btn-grid">
+      <button class="btn primary" id="bExportJson">导出备份 (.json)</button>
+      <button class="btn" id="bOpenImport">导入备份</button>
+    </div>
+    <div class="sec-sub-label">维护与还原</div>
+    <div class="btn-grid">
+      <button class="btn" id="bExportCfg">复制纯文本配置</button>
+      <button class="btn" id="bShowGuide">新手引导</button>
+    </div>
+    <div class="btn-grid" style="margin-top:8px">
+      <button class="btn" id="bEnableMod">启用模块</button>
+      <button class="btn danger" id="bRestore">还原全部改动</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="upd-row" id="bOpenDonate" role="button" tabindex="0" style="border-bottom:none;padding:2px 0">
+      <div class="tx"><b style="display:block;font-size:14px;font-weight:700">赞赏支持</b><span style="display:block;font-size:11.5px;color:var(--sub);margin-top:2px">觉得好用，可以请作者喝杯奶茶</span></div>
+      <div style="display:flex;align-items:center;gap:6px;flex:none">
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--sub);opacity:.7"><polyline points="9 18 15 12 9 6"/></svg>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="savebar" id="saveBar">
+  <div style="flex:1;min-width:0;font-size:12px"><b>有未保存修改</b> <span id="saveList" style="color:var(--sub)"></span></div>
+  <button class="btn" id="bDiscard" style="padding:8px 12px">放弃</button>
+  <button class="btn primary" id="bSaveAll" style="padding:8px 14px">保存</button>
+</div>
+
+<!-- 开发者主页二级选择弹窗 -->
+<div class="picker-mask" id="devLinksMask">
+  <div class="picker-sheet">
+    <div class="picker-hd" style="margin-bottom:14px">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="dev-ava" style="width:42px;height:42px"><img src="data:image/jpeg;base64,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" alt="神策ovo" style="width:100%;height:100%;object-fit:cover;display:block"></div>
+        <div>
+          <div style="font-size:16px;font-weight:800;line-height:1.2">神策ovo</div>
+          <div style="font-size:12px;color:var(--sub);font-weight:600">@leaves-body · 选择访问方式</div>
+        </div>
+      </div>
+      <button class="picker-close" id="bDevClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="act-item" id="bDevCoolapk" style="padding:13px 2px">
+      <div class="row-ic green" style="width:40px;height:40px;border-radius:14px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.2 9.2a4 4 0 1 0 0 5.6"/></svg>
+      </div>
+      <div class="tx"><b>酷安主页</b><span>在酷安查看动态与反馈</span></div>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+    </div>
+    <div class="act-item" id="bDevGithub" style="padding:13px 2px">
+      <div class="row-ic slate" style="width:40px;height:40px;border-radius:14px">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 5.74 0c2.19-1.49 3.15-1.18 3.15-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+      </div>
+      <div class="tx"><b>GitHub 主页</b><span>github.com/leaves-body</span></div>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+    </div>
+  </div>
+</div>
+
+<div class="picker-mask" id="profModalMask">
+  <div class="picker-sheet">
+    <div class="picker-hd" style="margin-bottom:10px">
+      <div>
+        <div style="font-size:16px;font-weight:800;line-height:1.2">切换调度档位</div>
+        <div style="font-size:12px;color:var(--sub);font-weight:600;margin-top:2px">选择自动场景识别，或手动锁定单一档位</div>
+      </div>
+      <button class="picker-close" id="bProfClose" aria-label="关闭">✕</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px" id="profModalList">
+      <div class="prof-opt" data-prof="auto">
+        <div class="row-ic blue" style="width:38px;height:38px;border-radius:13px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <div class="tx"><b>自动（场景守护）</b><span>根据前台应用与温度动态切档</span></div>
+        <svg class="chk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <div class="prof-opt" data-prof="balanced">
+        <div class="row-ic green" style="width:38px;height:38px;border-radius:13px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M5 12h14"/></svg></div>
+        <div class="tx"><b>均衡模式</b><span>日常流畅与续航兼顾</span></div>
+        <svg class="chk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <div class="prof-opt" data-prof="powersave">
+        <div class="row-ic slate" style="width:38px;height:38px;border-radius:13px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z"/></svg></div>
+        <div class="tx"><b>省电模式</b><span>压低各簇上限，优先延长续航</span></div>
+        <svg class="chk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <div class="ps-sub-wrap" id="modalPsSubWrap">
+        <div class="ps-seg-slim">
+          <button type="button" id="modalPsStdBtn" class="on" onclick="event.stopPropagation();setPowersaveUltra(0)">标准 · 不降刷</button>
+          <button type="button" id="modalPsUltraBtn" onclick="event.stopPropagation();setPowersaveUltra(1)">极致 · 60Hz</button>
+        </div>
+      </div>
+      <div class="prof-opt" data-prof="performance">
+        <div class="row-ic amber" style="width:38px;height:38px;border-radius:13px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+        <div class="tx"><b>性能模式</b><span>释放大核与 GPU 性能，仍遵循原厂温控</span></div>
+        <svg class="chk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="picker-mask" id="restoreModalMask">
+  <div class="picker-sheet">
+    <div class="picker-hd" style="margin-bottom:10px">
+      <div>
+        <div style="font-size:16px;font-weight:800;line-height:1.2;color:var(--danger)">确认还原全部改动？</div>
+        <div style="font-size:12.5px;color:var(--sub);margin-top:4px;line-height:1.5">将停止调度守护并恢复 CPU/GPU 频率上限为系统默认状态，已保存的配置不会丢失，随时可重新启用。</div>
+      </div>
+      <button class="picker-close" id="bRestoreClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="btn-grid" style="margin-top:14px">
+      <button class="btn" id="bRestoreCancel">取消</button>
+      <button class="btn danger" id="bRestoreConfirm">确认还原</button>
+    </div>
+  </div>
+</div>
+
+<div class="picker-mask" id="importModalMask">
+  <div class="picker-sheet">
+    <div class="picker-hd" style="margin-bottom:10px">
+      <div>
+        <div style="font-size:16px;font-weight:800;line-height:1.2">导入配置与分应用备份</div>
+        <div style="font-size:12px;color:var(--sub);margin-top:3px">支持从本地 .json 文件或剪贴板恢复，提交前自动校验</div>
+      </div>
+      <button class="picker-close" id="bImportClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="seg" id="impModeSeg" style="margin-bottom:12px">
+      <button class="on" data-impmode="file">文件导入 (.json)</button>
+      <button data-impmode="clip">剪贴板导入</button>
+    </div>
+    <div id="impPaneFile">
+      <input type="file" id="impFileInput" accept=".json,application/json" style="display:none">
+      <div class="imp-drop" id="impDropZone">
+        <b>点击选择本地 .json 备份文件</b>
+        <span id="impFileName">支持 HyperServo 导出的标准 JSON 备份</span>
+      </div>
+    </div>
+    <div id="impPaneClip" style="display:none">
+      <textarea class="bk-ta" id="impClipTa" placeholder="在此粘贴 JSON 备份文本…"></textarea>
+      <button class="btn" id="bImpPasteClip" style="width:100%;margin-top:8px">从剪贴板一键读取</button>
+    </div>
+    <div class="bk-summary" id="impSummary"></div>
+    <div class="btn-grid" style="margin-top:14px">
+      <button class="btn" id="bImportCancel">取消</button>
+      <button class="btn primary" id="bImportNext" disabled style="opacity:.5">下一步：确认导入</button>
+    </div>
+  </div>
+</div>
+
+<div class="ios-mask" id="confirmModalMask" role="dialog" aria-modal="true">
+  <div class="ios-alert">
+    <div class="ios-title" id="cmTitle">确认执行此操作？</div>
+    <div class="ios-desc" id="cmDesc"></div>
+    <div class="ios-actions">
+      <button type="button" class="ios-btn" id="bCmCancel">取消</button>
+      <button type="button" class="ios-btn primary" id="bCmOk">确认</button>
+    </div>
+  </div>
+</div>
+
+<div class="picker-mask" id="gameScanMask">
+  <div class="picker-sheet">
+    <div class="picker-hd" style="margin-bottom:8px">
+      <div>
+        <div style="font-size:16px;font-weight:800;line-height:1.2">一键扫描已装游戏</div>
+        <div id="gameScanSub" style="font-size:12px;color:var(--sub);font-weight:600;margin-top:2px">正在识别已安装游戏…</div>
+      </div>
+      <button class="picker-close" id="bGameScanClose" aria-label="关闭">✕</button>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+      <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);font-weight:650">
+        <span>批量设为</span>
+        <select id="selScanMode" style="padding:5px 8px;font-size:12px">
+          <option value="performance">性能档</option>
+          <option value="balanced">均衡档</option>
+          <option value="powersave">省电档</option>
+        </select>
+      </div>
+      <button class="btn" id="bGameScanAll" style="padding:6px 10px;font-size:11.5px">全选 / 取消</button>
+    </div>
+    <div class="picker-list" id="gameScanList" style="max-height:46vh;overflow-y:auto"></div>
+    <div class="btn-grid" style="margin-top:12px">
+      <button class="btn" id="bGameScanCancel">取消</button>
+      <button class="btn primary" id="bGameScanApply">批量添加</button>
+    </div>
+  </div>
+</div>
+
+<div class="picker-mask" id="updateModalMask">
+  <div class="picker-sheet">
+    <div class="picker-hd" style="margin-bottom:4px">
+      <div style="min-width:0">
+        <div class="upd-title-row">
+          <div style="font-size:16.5px;font-weight:800;line-height:1.25" id="updModalTitle">检查版本更新</div>
+          <span class="upd-pill" id="updTagPill"></span>
+        </div>
+        <div style="font-size:12px;color:var(--sub);font-weight:600;margin-top:3px" id="updModalSub">正在连接 GitHub Releases…</div>
+      </div>
+      <button class="picker-close" id="bUpdClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="upd-ver-card" id="updVerCard">
+      <div class="upd-vrow">
+        <span class="k">客户端 App</span>
+        <span class="v" id="updAppRow">v3.0.0</span>
+      </div>
+      <div class="upd-vrow" id="updModRowWrap">
+        <span class="k">调度模块</span>
+        <span class="v" id="updModRow">检测中…</span>
+      </div>
+    </div>
+    <div class="upd-box">
+      <div class="upd-box-hd">
+        <b id="updNotesTitle">更新内容</b>
+        <span id="updDate"></span>
+      </div>
+      <pre class="upd-notes" id="updNotes">正在拉取 leaves-body/HyperServo 最新发布信息…</pre>
+    </div>
+    <div class="btn-grid">
+      <button class="btn" id="bUpdRetry">重新检查</button>
+      <button class="btn primary" id="bUpdOpen">前往官网</button>
+    </div>
+    <button class="upd-ignore-btn" id="bUpdIgnore">忽略此版本不再提示</button>
+  </div>
+</div>
+
+<!-- 应用选择弹窗 -->
+<div class="picker-mask" id="appPickerMask">
+  <div class="picker-sheet">
+    <div class="picker-hd">
+      <b>选择应用</b>
+      <button class="picker-close" id="bPickerClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="picker-tools">
+      <input class="txtin" type="text" id="inAppSearch" placeholder="搜索应用名称或包名…">
+      <button class="btn" id="bToggleSysApps" style="padding:8px 12px;font-size:12px;flex:none">仅用户</button>
+    </div>
+    <div id="pickerHint" style="font-size:11.5px;color:var(--sub);margin-bottom:8px"></div>
+    <div class="picker-list" id="pickerList"></div>
+  </div>
+</div>
+
+<!-- 单应用策略配置/编辑弹窗 -->
+<div class="picker-mask" id="appRuleEditMask">
+  <div class="picker-sheet">
+    <div class="picker-hd" style="margin-bottom:6px">
+      <div style="min-width:0">
+        <div id="reTitle" style="font-size:16px;font-weight:800;line-height:1.2">配置应用策略</div>
+        <div id="reAppName" style="font-size:13px;font-weight:700;color:var(--fg);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
+        <div id="reAppPkg" style="font-size:11.5px;color:var(--sub);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Consolas,Menlo,monospace"></div>
+      </div>
+      <button class="picker-close" id="bReClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="rule-sec-lbl">调度档位</div>
+    <div class="rule-seg3" id="reModeGroup">
+      <button type="button" class="rule-opt m-perf" data-remode="performance">性能</button>
+      <button type="button" class="rule-opt m-bal" data-remode="balanced">均衡</button>
+      <button type="button" class="rule-opt m-save" data-remode="powersave">省电</button>
+    </div>
+    <div class="rule-sec-lbl" style="display:flex;align-items:center">刷新率策略<button type="button" class="help-q" id="bHelpAppRuleIn" aria-label="刷新率策略说明">?</button></div>
+    <div class="rule-hz-grid" id="reHzGroup">
+      <button type="button" class="rule-opt" data-rehz="auto">继承全局</button>
+      <button type="button" class="rule-opt" data-rehz="0">不锁跟随</button>
+      <button type="button" class="rule-opt" data-rehz="60">60 Hz</button>
+      <button type="button" class="rule-opt" data-rehz="90">90 Hz</button>
+      <button type="button" class="rule-opt" data-rehz="120">120 Hz</button>
+      <button type="button" class="rule-opt" data-rehz="144">144 Hz</button>
+          <button type="button" class="rule-opt" data-rehz="165">165 Hz</button>
+    </div>
+    <div class="btn-grid" style="margin-top:16px">
+      <button class="btn" id="bReLeft">取消</button>
+      <button class="btn primary" id="bReSave">保存规则</button>
+    </div>
+  </div>
+</div>
+
+<!-- HyperOS 风格全屏新手引导与环境准入关口 -->
+<section class="ob-screen" id="obScreen" aria-modal="true" role="dialog">
+  <div class="ob-topbar">
+    <button class="ob-iconbtn hide" id="bObBack" title="返回" aria-label="返回">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <div class="ob-dots" aria-hidden="true">
+      <span class="ob-dot on" id="obDot1"></span>
+      <span class="ob-dot" id="obDot2"></span>
+      <span class="ob-dot" id="obDot3"></span>
+    </div>
+    <span style="width:38px;height:38px;flex:none" aria-hidden="true"></span>
+  </div>
+
+  <div class="ob-body">
+    <!-- Step 1: HyperOS 欢迎页（带 App 图标居中描边光环 + 慢速上移展开） -->
+    <div class="ob-view on" id="obView1">
+      <div class="ob-hero">
+        <div class="ob-emblem app-icon" id="obWelcomeEmblem">
+          <svg viewBox="0 0 48 48" fill="none"><path class="ob-s-path" d="M34,13H22A6,6 0 0,0 22,25H26A6,6 0 0,1 26,37H14" stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h1 class="ob-h1" id="obWelcomeTitle">欢迎使用 HyperServo</h1>
+        <p class="ob-lead" id="obWelcomeLead">Xiaomi · REDMI · POCO 澎湃调度伴侣</p>
+        <div class="ob-plat"><span class="ob-plat-dot"></span><span id="obWelcomePlat">适配骁龙 · 天玑 · 玄戒全平台</span></div>
+      </div>
+
+      <div class="ob-group">
+        <div class="ob-feat">
+          <div class="ob-fi blue">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div class="ob-ft">
+            <b id="obFeat1T">原厂温控优先</b>
+            <span id="obFeat1D">严格遵循系统热保护与节点归属校验，只让位不抢权</span>
+          </div>
+        </div>
+        <div class="ob-feat">
+          <div class="ob-fi green">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </div>
+          <div class="ob-ft">
+            <b id="obFeat2T">全场景智能调度</b>
+            <span id="obFeat2D">游戏稳帧、平台引擎联动、夜间与息屏自动省电无缝切换</span>
+          </div>
+        </div>
+        <div class="ob-feat">
+          <div class="ob-fi violet">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </div>
+          <div class="ob-ft">
+            <b id="obFeat3T">实时遥测与节点自检</b>
+            <span id="obFeat3D">全簇频率、GPU 限频与分应用规则直连内核节点</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: 初始偏好设置（语言、主题、默认调度倾向、夜间省电） -->
+    <div class="ob-view" id="obView2">
+      <div class="ob-hero" style="padding-bottom:16px">
+        <div class="ob-emblem ob-pref-emblem" id="obPrefEmblem" data-prof="auto">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">
+            <line x1="5" y1="4" x2="5" y2="20" stroke-width="2" opacity="0.34"/>
+            <line x1="12" y1="4" x2="12" y2="20" stroke-width="2" opacity="0.34"/>
+            <line x1="19" y1="4" x2="19" y2="20" stroke-width="2" opacity="0.34"/>
+            <g class="ob-sl-knob k1"><rect x="2.6" y="10.2" width="4.8" height="3.6" rx="1.8" fill="currentColor" stroke="none"/></g>
+            <g class="ob-sl-knob k2"><rect x="9.6" y="10.2" width="4.8" height="3.6" rx="1.8" fill="currentColor" stroke="none"/></g>
+            <g class="ob-sl-knob k3"><rect x="16.6" y="10.2" width="4.8" height="3.6" rx="1.8" fill="currentColor" stroke="none"/></g>
+          </svg>
+        </div>
+        <h1 class="ob-h1" id="obPrefTitle">初始偏好设置</h1>
+        <p class="ob-lead" id="obPrefSub">按使用习惯快速配置，进入后随时可在设置中修改</p>
+      </div>
+
+      <div class="ob-pref-card">
+        <div class="ob-pref-lbl" id="obLblLang">显示语言</div>
+        <div class="ob-seg" id="obLangSeg">
+          <button type="button" data-lang="zh-CN" class="on">简体中文</button>
+          <button type="button" data-lang="zh-TW">繁體中文</button>
+          <button type="button" data-lang="en">English</button>
+        </div>
+        <div class="ob-pref-lbl" id="obLblTheme">外观主题</div>
+        <div class="ob-seg" id="obThemeSeg">
+          <button type="button" data-th="auto" class="on" id="obThAuto">跟随系统</button>
+          <button type="button" data-th="light" id="obThLight">浅色</button>
+          <button type="button" data-th="dark" id="obThDark">深色</button>
+        </div>
+      </div>
+
+      <div class="ob-pref-card">
+        <div class="ob-pref-lbl" id="obLblProf">默认调度倾向</div>
+        <div class="ob-prof-grid" id="obProfGrid">
+          <button type="button" class="ob-prof-card on" data-prof="auto">
+            <b id="obProfAutoT">智能省电</b>
+            <span id="obProfAutoD">日常省电 · 按载升档</span>
+            <span class="ob-prof-tag" id="obProfRec">推荐</span>
+          </button>
+          <button type="button" class="ob-prof-card" data-prof="powersave">
+            <b id="obProfPowT">极致续航</b>
+            <span id="obProfPowD">全程低温长续航</span>
+          </button>
+          <button type="button" class="ob-prof-card" data-prof="performance">
+            <b id="obProfPerfT">性能流畅</b>
+            <span id="obProfPerfD">均衡底档 · 高帧响应</span>
+          </button>
+        </div>
+        <div class="ob-sw-row">
+          <div class="ob-ft">
+            <b id="obNightT">夜间自动省电</b>
+            <span id="obNightD">23:00–07:00 自动切入低功耗策略</span>
+          </div>
+          <button type="button" class="sw on" id="obSwNight" aria-label="夜间自动省电"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3: HyperOS 环境准入检测（必须通过 Root 与模块校验） -->
+    <div class="ob-view" id="obView3">
+      <div class="ob-hero" style="padding-bottom:18px">
+        <div class="ob-emblem checking" id="obGateEmblem">
+          <svg id="obGateIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+        </div>
+        <h1 class="ob-h1" id="obGateTitle">正在检测运行环境</h1>
+        <p class="ob-lead" id="obGateSub">将核验 Root 权限与模块状态，未装模块支持只读查看</p>
+      </div>
+
+      <div class="ob-hw" id="obHwStrip">
+        <div class="ob-fi blue" id="icObHw" style="width:36px;height:36px;border-radius:12px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+        </div>
+        <div class="ob-ft">
+          <b id="txObHwTitle">正在识别设备硬件…</b>
+          <span id="txObHwSub">检测机型、SoC、核心簇与屏幕最高刷新率</span>
+        </div>
+        <span class="ob-badge ok" id="bdObHw">已适配</span>
+      </div>
+
+      <div class="ob-group">
+        <div class="ob-chk">
+          <div class="ob-fi muted" id="icChkRoot">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <div class="ob-ft">
+            <b id="obChkRootT">Root 超级用户权限</b>
+            <span id="txChkRoot">正在请求并核验超级用户权限…</span>
+          </div>
+          <span class="ob-badge" id="bdChkRoot">检测中</span>
+        </div>
+
+        <div class="ob-chk">
+          <div class="ob-fi muted" id="icChkMod">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          </div>
+          <div class="ob-ft">
+            <b id="obChkModT">HyperServo 核心模块</b>
+            <span id="txChkMod">等待 Root 校验后检测模块路径…</span>
+          </div>
+          <span class="ob-badge" id="bdChkMod">待检测</span>
+        </div>
+
+        <div class="ob-chk">
+          <div class="ob-fi muted" id="icChkDaemon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+          </div>
+          <div class="ob-ft">
+            <b id="obChkDmnT">调度守护进程</b>
+            <span id="txChkDaemon">核验后台守护运行状态…</span>
+          </div>
+          <span class="ob-badge" id="bdChkDaemon">待检测</span>
+        </div>
+
+        <div class="ob-chk">
+          <div class="ob-fi muted" id="icChkLsp">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </div>
+          <div class="ob-ft">
+            <b id="obChkLspT">LSPosed 前台通道（可选）</b>
+            <span id="txChkLsp">未启用时自动回退系统兼容模式</span>
+          </div>
+          <span class="ob-badge" id="bdChkLsp">可选</span>
+        </div>
+      </div>
+
+      <div class="ob-help" id="obHelpBox">
+        <div class="ob-help-t" id="obHelpTitle">未满足准入条件</div>
+        <p class="ob-help-p" id="obHelpDesc"></p>
+        <div class="ob-help-acts" id="obHelpActs"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ob-foot">
+    <p class="ob-note" id="obFootNote">继续前将自动验证设备 Root 权限与模块完整性</p>
+    <button class="ob-cta" id="bObPrimary">下一步</button>
+    <div style="position:relative;height:42px;margin-top:8px">
+      <button class="ob-cta-sub" id="bObSkipPref" style="margin-top:0;display:none">跳过，使用默认配置</button>
+      <button class="ob-cta-sub" id="bObRecheck" style="margin-top:0;display:none">重新检测环境</button>
+    </div>
+  </div>
+</section>
+
+<!-- 悬浮胶囊底栏：主页 / 调试 / 日志 / 设置 -->
+<div class="dock-wrap">
+  <nav class="dock" id="mainDock">
+    <div class="dock-lens" id="dockLens"></div>
+    <button class="tab on" data-pg="home">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10.5 20v-5.5h3V20h4.2v-8h2.1a.7.7 0 0 0 .5-1.2L12.5 3.7a.7.7 0 0 0-1 0L3.7 10.8a.7.7 0 0 0 .5 1.2h2.1v8z"/></svg>
+      主页
+    </button>
+    <button class="tab" data-pg="debug">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+      调试
+    </button>
+    <button class="tab" data-pg="logs">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+      日志
+    </button>
+    <button class="tab" data-pg="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      设置
+    </button>
+  </nav>
+</div>
+
+
+<div class="hpop-mask" id="hpopMask"><div class="hpop-menu" id="hpopMenu"></div></div>
+<!-- === 开发者模式全屏分级子页 === -->
+<div class="dev-overlay" id="devOverlay" aria-hidden="true">
+  <div class="dev-topbar">
+    <div class="dev-topbar-l">
+      <button class="dev-back" id="bDevBack" aria-label="返回">‹</button>
+      <div class="dev-title" id="devPageTitle">开发者模式</div>
+    </div>
+    <span class="dev-badge" id="devTopBadge">DEV · HyperOS</span>
+  </div>
+
+  <div class="dev-scroll" id="devScroll">
+    <!-- 0. 开发者目录首页 -->
+    <div class="dev-view on" id="devView_home">
+      <div class="dev-sec-lbl">一键场景预设</div>
+      <div class="dev-preset-grid">
+        <button type="button" class="dev-preset-card" onclick="devConfirmComboPreset('eco')">
+          <span class="dev-preset-ic eco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" fill="currentColor" fill-opacity=".14"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span>
+          <span class="dev-preset-t">续航极省</span>
+          <span class="dev-preset-d">清爽控温 · 降频省电</span>
+        </button>
+        <button type="button" class="dev-preset-card" onclick="devConfirmComboPreset('daily')">
+          <span class="dev-preset-ic daily"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" fill="currentColor" fill-opacity=".15"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></svg></span>
+          <span class="dev-preset-t">日常顺滑</span>
+          <span class="dev-preset-d">均衡温控 · 强保后台</span>
+        </button>
+        <button type="button" class="dev-preset-card" onclick="devConfirmComboPreset('game')">
+          <span class="dev-preset-ic game"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c.5 3.2-2.5 5-2.5 8a3.5 3.5 0 0 0 6.7 1.4c.5 1.1.8 2.2.8 3.4A6.5 6.5 0 0 1 5.5 14.8c0-3.8 2.6-6.2 4.3-8.4.8-1 1.7-2.6 2.2-4.4z" fill="currentColor" fill-opacity=".15"/></svg></span>
+          <span class="dev-preset-t">游戏满血</span>
+          <span class="dev-preset-d">推后温控 · 高频稳帧</span>
+        </button>
+      </div>
+
+      <div class="dev-sec-lbl">性能与温控</div>
+      <div class="dev-card">
+        <div class="dev-row click" onclick="devGo('therm')">
+          <div class="dev-ic danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z" fill="currentColor" fill-opacity=".13"/><circle cx="11.5" cy="17.5" r="1.5" fill="currentColor" stroke="none"/></svg></div>
+          <div class="dev-mid">
+            <div class="dev-t">温控配置 <span class="dev-badge" id="devMenuThermTag">未开启</span></div>
+            <div class="dev-d" id="devMenuThermSub">关闭状态 · 使用出厂默认温控 (78/85/90°C)</div>
+          </div>
+          <span style="color:var(--sub);font-size:18px">›</span>
+        </div>
+        <div class="dev-row click" onclick="devGo('cpu')">
+          <div class="dev-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" fill-opacity=".13"/><rect x="10" y="10" width="4" height="4" rx=".8" fill="currentColor" stroke="none"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg></div>
+          <div class="dev-mid">
+            <div class="dev-t">CPU 多簇控频 <span class="dev-badge" id="devMenuCpuTag">未开启</span></div>
+            <div class="dev-d" id="devMenuCpuSub">关闭状态 · 使用推荐多簇与绑核默认策略</div>
+          </div>
+          <span style="color:var(--sub);font-size:18px">›</span>
+        </div>
+        <div class="dev-row click" id="devMenuChg" onclick="devGo('chg')">
+          <div class="dev-ic ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="17" height="10" rx="2.5" fill="currentColor" fill-opacity=".13"/><path d="M22 10.5v3"/><path d="M11 9.5L8.5 12h4L10 14.5"/></svg></div>
+          <div class="dev-mid">
+            <div class="dev-t">充电与供电管理 <span class="dev-badge" id="devMenuChgTag">已关闭</span></div>
+            <div class="dev-d" id="devMenuChgSub">按电池温度闭环，超温自动交还原厂限流</div>
+          </div>
+          <span style="color:var(--sub);font-size:18px">›</span>
+        </div>
+        <div class="dev-row click" onclick="devGo('game')">
+          <div class="dev-ic warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="5" fill="currentColor" fill-opacity=".13"/><path d="M6.5 12h4M8.5 10v4"/><circle cx="15.5" cy="11" r="1" fill="currentColor" stroke="none"/><circle cx="17.5" cy="13" r="1" fill="currentColor" stroke="none"/></svg></div>
+          <div class="dev-mid">
+            <div class="dev-t">游戏调度底层</div>
+            <div class="dev-d" id="devMenuGameSub">FPSGO/GED 已开 · 温和稳帧已开 · Joyose 默认</div>
+          </div>
+          <span style="color:var(--sub);font-size:18px">›</span>
+        </div>
+      </div>
+
+      <div class="dev-sec-lbl">系统与诊断</div>
+      <div class="dev-card">
+        <div class="dev-row click" onclick="devGo('daemon')">
+          <div class="dev-ic slate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".12"/><path d="M12 7v5l3.2 2"/></svg></div>
+          <div class="dev-mid">
+            <div class="dev-t">守护进程与省电微调</div>
+            <div class="dev-d" id="devMenuDaemonSub">亮屏 15s · 息屏 120s · 后台扫描已优化</div>
+          </div>
+          <span style="color:var(--sub);font-size:18px">›</span>
+        </div>
+        <div class="dev-row click" onclick="devGo('diag')">
+          <div class="dev-ic teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 20 9 4 6 12 2 12"/></svg></div>
+          <div class="dev-mid">
+            <div class="dev-t">实时硬件诊断</div>
+            <div class="dev-d" id="devMenuDiagSub">查看多簇实频、核心温区与 RAM/ZRAM</div>
+          </div>
+          <span style="color:var(--sub);font-size:18px">›</span>
+        </div>
+      </div>
+
+      <div class="dev-sec-lbl">安全维护</div>
+      <div class="dev-card">
+        <div class="dev-row click" onclick="devConfirmResetAll()">
+          <div class="dev-ic danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></div>
+          <div class="dev-mid">
+            <div class="dev-t danger">恢复全部推荐默认值</div>
+            <div class="dev-d">一键还原温控、多簇、充电与底层开关（保留开发者入口）</div>
+          </div>
+          <span style="color:var(--sub);font-size:18px">›</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1. 温控配置子页 -->
+    <div class="dev-view" id="devView_therm">
+      <div class="dev-card">
+        <div class="dev-row">
+          <div class="dev-mid">
+            <div class="dev-t">开启温控自定义</div>
+            <div class="dev-d">关闭时以下参数灰显锁定，保存后自动恢复出厂默认温控</div>
+          </div>
+          <button class="sw" id="swDevThermEn" onclick="devToggleSw('swDevThermEn')"></button>
+        </div>
+      </div>
+      <div class="dev-body-wrap" id="devThermBody">
+      <div class="dev-sec-lbl">温控档位预设</div>
+      <div class="dev-card pad">
+        <div class="dev-therm-hero" onclick="devOpenSceneTherm()">
+          <div>
+            <div style="font-size:16px;font-weight:800" id="devThermLabel">系统默认(default)</div>
+            <div style="font-size:12px;color:var(--sub);margin-top:3px">点击切换 5 档温控配置 · 保留原厂兜底</div>
+          </div>
+          <span style="color:var(--sub);font-size:18px">›</span>
+        </div>
+        <div class="dev-warn-strip" id="devDangerWarn">
+          已关闭模块主动温控与充电降频，仅保留 100°C 防烧兜底。高负载游戏强烈建议搭配散热背夹使用。
+        </div>
+      </div>
+
+      <div class="dev-sec-row">
+        <div class="dev-sec-lbl">温度墙参数</div>
+        <button class="dev-edit-btn" id="bDevThermCustom" onclick="devToggleCustom('therm')">自定义微调</button>
+      </div>
+      <div class="dev-card" id="devCardTherm">
+        <div class="dev-param">
+          <div class="dev-param-top"><div class="dev-mid"><div class="dev-t">日常保护</div><div class="dev-d">THERMAL_GUARD_C</div></div><span class="dev-val" id="dv_tg">78°C</span></div>
+          <div class="dev-sl-wrap"><input type="range" id="ds_tg" min="65" max="90" value="78" oninput="devOnThermSlide()"></div>
+        </div>
+        <div class="dev-param">
+          <div class="dev-param-top"><div class="dev-mid"><div class="dev-t">日常硬温控</div><div class="dev-d">HARD_THERMAL_C</div></div><span class="dev-val" id="dv_ht">85°C</span></div>
+          <div class="dev-sl-wrap"><input type="range" id="ds_ht" min="75" max="95" value="85" oninput="devOnThermSlide()"></div>
+        </div>
+        <div class="dev-param">
+          <div class="dev-param-top"><div class="dev-mid"><div class="dev-t">游戏硬温控</div><div class="dev-d">HARD_THERMAL_GAME_C</div></div><span class="dev-val" id="dv_hg">90°C</span></div>
+          <div class="dev-sl-wrap"><input type="range" id="ds_hg" min="80" max="98" value="90" oninput="devOnThermSlide()"></div>
+        </div>
+        <div class="dev-param">
+          <div class="dev-param-top"><div class="dev-mid"><div class="dev-t">电池前置稳帧门</div><div class="dev-d">GAME_BATT_SUSTAIN_C</div></div><span class="dev-val" id="dv_bs">45°C</span></div>
+          <div class="dev-sl-wrap"><input type="range" id="ds_bs" min="36" max="52" value="45" oninput="devOnThermSlide()"></div>
+        </div>
+        <div class="dev-param">
+          <div class="dev-param-top"><div class="dev-mid"><div class="dev-t">日常充电温控</div><div class="dev-d">CHG_THERMAL_C (0=关闭)</div></div><span class="dev-val" id="dv_ct">45°C</span></div>
+          <div class="dev-sl-wrap"><input type="range" id="ds_ct" min="40" max="50" value="45" oninput="devOnThermSlide('ct')"></div>
+        </div>
+        <div class="dev-param">
+          <div class="dev-param-top"><div class="dev-mid"><div class="dev-t">边充边玩温控</div><div class="dev-d">CHG_THERMAL_GAME_C</div></div><span class="dev-val" id="dv_cg">50°C</span></div>
+          <div class="dev-sl-wrap"><input type="range" id="ds_cg" min="44" max="54" value="50" oninput="devOnThermSlide()"></div>
+        </div>
+        <div class="dev-custom-hint">滑块已锁定防误触 · 点击右上角「自定义微调」展开调节</div>
+      </div>
+      </div>
+    </div>
+
+    <!-- 2. CPU 三簇控频子页 -->
+    <div class="dev-view" id="devView_cpu">
+      <div class="dev-card">
+        <div class="dev-row">
+          <div class="dev-mid">
+            <div class="dev-t">开启 CPU 控频与调度微调</div>
+            <div class="dev-d">关闭时以下参数灰显锁定，保存后恢复推荐多簇封顶与绑核策略</div>
+          </div>
+          <button class="sw" id="swDevCpuEn" onclick="devToggleSw('swDevCpuEn')"></button>
+        </div>
+      </div>
+      <div class="dev-body-wrap" id="devCpuBody">
+      <div class="dev-sec-row">
+        <div class="dev-sec-lbl" id="devCpuSecLbl">分档位多簇封顶</div>
+        <button class="dev-edit-btn" id="bDevCpuCustom" onclick="devToggleCustom('cpu')">自定义微调</button>
+      </div>
+      <div class="dev-card pad" id="devCardCpu">
+        <div class="seg" style="margin-bottom:10px">
+          <button class="on" id="devCpuTab_bal" onclick="devSwitchCpuTab('bal')">均衡档</button>
+          <button id="devCpuTab_pow" onclick="devSwitchCpuTab('pow')">省电档</button>
+          <button id="devCpuTab_sus" onclick="devSwitchCpuTab('sus')">游戏稳帧</button>
+        </div>
+        <div class="dev-param">
+          <div class="dev-param-top"><div class="dev-mid"><div class="dev-t" id="devBigLbl">超大核簇</div><div class="dev-d" id="dd_big">约 2040 MHz</div></div><span class="dev-val" id="dv_big">60%</span></div>
+          <div class="dev-sl-wrap"><input type="range" id="ds_big" min="35" max="100" value="60" oninput="devOnCpuSlide()"></div>
+        </div>
+        <div class="dev-param">
+          <div class="dev-param-top"><div class="dev-mid"><div class="dev-t" id="devMidLbl">大核 / 中核簇</div><div class="dev-d" id="dd_mid">约 1852 MHz</div></div><span class="dev-val" id="dv_mid">65%</span></div>
+          <div class="dev-sl-wrap"><input type="range" id="ds_mid" min="35" max="100" value="65" oninput="devOnCpuSlide()"></div>
+        </div>
+        <div class="dev-param">
+          <div class="dev-param-top"><div class="dev-mid"><div class="dev-t" id="devLitLbl">能效 / 小核簇</div><div class="dev-d" id="dd_lit">约 1840 MHz</div></div><span class="dev-val" id="dv_lit">92%</span></div>
+          <div class="dev-sl-wrap"><input type="range" id="ds_lit" min="50" max="100" value="92" oninput="devOnCpuSlide()"></div>
+        </div>
+        <div class="dev-param" id="devGpuSusRow" style="display:none">
+          <div class="dev-param-top"><div class="dev-mid"><div class="dev-t">GPU 稳帧上限</div><div class="dev-d" id="devGpuSusSub">GPU</div></div><span class="dev-val" id="dv_gsus">95%</span></div>
+          <div class="dev-sl-wrap"><input type="range" id="ds_gsus" min="50" max="100" value="95" oninput="devOnCpuSlide()"></div>
+        </div>
+        <div class="dev-custom-hint">滑块已锁定防误触 · 点击右上角「自定义微调」展开调节</div>
+      </div>
+
+      <div id="devSecCoreGuard">
+      <div class="dev-sec-lbl">核心护栏</div>
+      <div class="dev-card pad">
+        <div id="devRowCpuFloor">
+        <div class="hw-title" style="font-size:13.5px;font-weight:750;margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">能效簇硬下限 (CPU_FLOOR_MHZ)<span class="dev-badge accent">天玑</span></div>
+        <div style="display:flex;flex-wrap:wrap;gap:7px" id="devFloorPills">
+          <button class="chip" data-v="1000" onclick="devPickPill('floor',1000)">1000 MHz</button>
+          <button class="chip" data-v="1200" onclick="devPickPill('floor',1200)">1200 MHz</button>
+          <button class="chip on" data-v="1400" onclick="devPickPill('floor',1400)">1400 (推荐)</button>
+          <button class="chip" data-v="1600" onclick="devPickPill('floor',1600)">1600 MHz</button>
+        </div>
+        </div>
+        <div class="dev-row" id="devRowPpmLock" style="margin-top:12px;border-top:1px solid var(--line);padding-bottom:2px">
+          <div class="dev-mid">
+            <div class="dev-t">MTK PPM 第二道锁 <span class="dev-badge accent">天玑</span></div>
+            <div class="dev-d">叠加硬件限频围栏，防止厂商调度顶穿</div>
+          </div>
+          <button class="sw on" id="devSwPpm" onclick="devToggleSw('devSwPpm')"></button>
+        </div>
+        <div class="dev-row" id="devRowQcomCoreCtl" style="border-top:1px solid var(--line);padding-bottom:2px">
+          <div class="dev-mid">
+            <div class="dev-t">骁龙大核防掉核 (core_ctl) <span class="dev-badge accent">骁龙</span></div>
+            <div class="dev-d">性能档为大核簇保留安全保底核数，减少切场景核隔离抖动</div>
+          </div>
+          <button class="sw" id="devSwQcomCoreCtl" onclick="devToggleSw('devSwQcomCoreCtl')"></button>
+        </div>
+      </div>
+      </div>
+
+      <div class="dev-sec-lbl">调度与绑核微调</div>
+      <div class="dev-card pad">
+        <div id="devCpusetWrap">
+        <div class="hw-title" style="font-size:13.5px;font-weight:750;margin-bottom:8px">后台绑核 (CPUSET_SYSBG)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:7px" id="devCpusetPills">
+          <button class="chip on" data-v="auto" onclick="devPickPill('cpuset','auto')">自动避超大核(推荐)</button>
+          <button class="chip" data-v="0-3" onclick="devPickPill('cpuset','0-3')">0-3 仅能效核</button>
+          <button class="chip" data-v="0-6" onclick="devPickPill('cpuset','0-6')">0-6 避超大核</button>
+          <button class="chip" data-v="0-7" onclick="devPickPill('cpuset','0-7')">0-7 不限制</button>
+        </div>
+        </div>
+        <div id="devUpRateWrap">
+        <div class="hw-title" style="font-size:13.5px;font-weight:750;margin:14px 0 8px">省电升频迟滞 (POWERSAVE_UP_RATE_US)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:7px" id="devUpRatePills">
+          <button class="chip on" data-v="0" onclick="devPickPill('upRate',0)">0 默认</button>
+          <button class="chip" data-v="10000" onclick="devPickPill('upRate',10000)">10ms</button>
+          <button class="chip" data-v="20000" onclick="devPickPill('upRate',20000)">20ms</button>
+          <button class="chip" data-v="40000" onclick="devPickPill('upRate',40000)">40ms</button>
+        </div>
+        </div>
+        <div style="font-size:11.5px;color:var(--sub);margin-top:10px;line-height:1.5">
+          说明：模块自动识别当前芯片 2 / 3 / 4 个硬件调频簇（cpufreq policy）并按比例控频；后台绑核可限制系统杂项任务抢占超大核。
+        </div>
+      </div>
+      </div>
+    </div>
+
+    <!-- 3. 恒温充电加速子页 -->
+    <div class="dev-view" id="devView_chg">
+      <div id="devFastChgWrap">
+      <div class="dev-sec-lbl">电池温度闭环快充</div>
+      <div class="dev-card">
+        <div class="dev-row">
+          <div class="dev-mid">
+            <div class="dev-t">开启恒温充电加速</div>
+            <div class="dev-d" id="devFastChgDesc">非游戏充电且低于目标温度时，亮屏温和提速、息屏更高放宽温控限流，超温/充满/拔线立即还原</div>
+          </div>
+          <button class="sw" id="devSwFastChg" onclick="devToggleSw('devSwFastChg')"></button>
+        </div>
+      </div>
+<div class="dev-body-wrap" id="devChgBody">
+      <div class="dev-sec-lbl">目标电池温度上限（带 2°C 回差）</div>
+      <div class="dev-card pad">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <span style="font-size:13.5px;font-weight:750">电池温度上限 (FAST_CHG_MAX_C)</span>
+          <span class="dev-val" id="dv_fchg">42°C</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:7px" id="devFchgPills">
+          <button class="chip" data-v="39" onclick="devPickPill('fchg',39)">39°C 保守</button>
+          <button class="chip" data-v="40" onclick="devPickPill('fchg',40)">40°C 清凉</button>
+          <button class="chip on" data-v="42" onclick="devPickPill('fchg',42)">42°C 推荐</button>
+          <button class="chip" data-v="44" onclick="devPickPill('fchg',44)">44°C 激进</button>
+          <button class="chip" data-v="46" onclick="devPickPill('fchg',46)">46°C 背夹</button>
+        </div>
+        <div style="font-size:11.5px;color:var(--sub);margin-top:10px;line-height:1.5">
+          安全说明：电池达到上限温度、拔掉充电线、进入游戏或关闭开发者模式时，模块会立即还原系统原始温控节点，绝不长期锁死。
+        </div>
+      </div>
+      </div>
+      </div>
+    </div>
+
+    <!-- 4. 天玑游戏底层子页 -->
+    <div class="dev-view" id="devView_game">
+      <div class="dev-sec-lbl" id="devGameSecLbl">游戏调度与稳帧</div>
+      <div class="dev-card">
+        <div class="dev-row" id="devRowMtkTune">
+          <div class="dev-mid"><div class="dev-t">MTK 游戏引擎联动 <span class="dev-badge accent">天玑</span></div><div class="dev-d">非游戏关 FPSGO / 降 GED 余量省电，游戏自动恢复</div></div>
+          <button class="sw on" id="devSwMtkTune" onclick="devToggleSw('devSwMtkTune')"></button>
+        </div>
+        <div class="dev-row" id="devRowQcomGpuTune">
+          <div class="dev-mid"><div class="dev-t">骁龙 Adreno GPU 场景调优 <span class="dev-badge accent">骁龙</span></div><div class="dev-d">性能档关闭驱动抢先限频与总线分离，日常/省电自动切回省电策略</div></div>
+          <button class="sw on" id="devSwQcomGpuTune" onclick="devToggleSw('devSwQcomGpuTune')"></button>
+        </div>
+        <div class="dev-row">
+          <div class="dev-mid"><div class="dev-t">游戏温和稳帧档</div><div class="dev-d">触达保护温度时温和限频，延缓撞原厂温控墙</div></div>
+          <button class="sw on" id="devSwGameSus" onclick="devToggleSw('devSwGameSus')"></button>
+        </div>
+        <div class="dev-row" id="devRowJoyose">
+          <div class="dev-mid"><div class="dev-t">压制 Joyose 策略 <span class="dev-badge">高耗电</span></div><div class="dev-d">默认关；开启后减少游戏被云控暗压帧率</div></div>
+          <button class="sw" id="devSwJoyose" onclick="devToggleSw('devSwJoyose')"></button>
+        </div>
+      </div>
+      <div class="dev-sec-lbl" id="devHyperSecLbl">HyperOS 系统联动</div>
+      <div class="dev-card">
+        <div class="dev-row" id="devRowSpeedMode">
+          <div class="dev-mid"><div class="dev-t">HyperOS 原生性能模式联动</div><div class="dev-d">进入性能/游戏档同步开启系统 speed_mode，切回自动还原</div></div>
+          <button class="sw" id="devSwSpeedMode" onclick="devToggleSw('devSwSpeedMode')"></button>
+        </div>
+        <div class="dev-row" id="devRowSmartFps">
+          <div class="dev-mid"><div class="dev-t">禁用智能动态刷新率</div><div class="dev-d">性能档写 is_smart_fps=0，防止系统偷偷将高刷压回 60Hz</div></div>
+          <button class="sw on" id="devSwSmartFpsOff" onclick="devToggleSw('devSwSmartFpsOff')"></button>
+        </div>
+        <div class="dev-row" id="devRowDdrFloor">
+          <div class="dev-mid"><div class="dev-t">天玑 DDR 内存总线地板 <span class="dev-badge accent">天玑</span></div><div class="dev-d">游戏/性能档温和抬升 dvfsrc 带宽下限，减少重场景加载顿挫</div></div>
+          <button class="sw" id="devSwDdrFloor" onclick="devToggleSw('devSwDdrFloor')"></button>
+        </div>
+        <div class="dev-row" id="devRowQcomBus">
+          <div class="dev-mid"><div class="dev-t">骁龙总线与缓存带宽提速 <span class="dev-badge accent">骁龙</span></div><div class="dev-d">游戏/性能档温和抬升 bus_dcvs DDR/LLCC 地板，减少团战与加载掉帧</div></div>
+          <button class="sw" id="devSwQcomBus" onclick="devToggleSw('devSwQcomBus')"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. 守护进程与省电微调子页 -->
+    <div class="dev-view" id="devView_daemon">
+      <div class="dev-sec-lbl">轮询周期</div>
+      <div class="dev-card pad">
+        <div style="font-size:13.5px;font-weight:750;margin-bottom:8px">亮屏轮询间隔 (POLL_SCREEN_ON)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:7px" id="devPollPills">
+          <button class="chip" data-v="10" onclick="devPickPill('poll',10)">10s</button>
+          <button class="chip on" data-v="15" onclick="devPickPill('poll',15)">15s (默认)</button>
+          <button class="chip" data-v="20" onclick="devPickPill('poll',20)">20s</button>
+          <button class="chip" data-v="30" onclick="devPickPill('poll',30)">30s</button>
+        </div>
+        <div style="font-size:13.5px;font-weight:750;margin:14px 0 8px">息屏轮询间隔 (POLL_SCREEN_OFF)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:7px" id="devOffPollPills">
+          <button class="chip" data-v="60" onclick="devPickPill('offPoll',60)">60s</button>
+          <button class="chip on" data-v="120" onclick="devPickPill('offPoll',120)">120s (默认)</button>
+          <button class="chip" data-v="180" onclick="devPickPill('offPoll',180)">180s</button>
+        </div>
+      </div>
+      <div class="dev-sec-lbl">后台与休眠微调</div>
+      <div class="dev-card">
+        <div class="dev-row">
+          <div class="dev-mid"><div class="dev-t">息屏极致省电（深度休眠）</div><div class="dev-d">未充电息屏 10 分钟后推入 Deep Doze 与自适应压频，亮屏秒还原</div></div>
+          <button class="sw" id="devSwDoze" onclick="devToggleSw('devSwDoze')"></button>
+        </div>
+        <div class="dev-row">
+          <div class="dev-mid"><div class="dev-t">关闭后台 Wi-Fi / 蓝牙扫描</div><div class="dev-d">降低待机唤醒频率（SCAN_TWEAK）</div></div>
+          <button class="sw on" id="devSwScan" onclick="devToggleSw('devSwScan')"></button>
+        </div>
+        <div class="dev-row" id="devRowKtrace">
+          <div class="dev-mid"><div class="dev-t">待机内核追踪与日志降噪</div><div class="dev-d">关闭 tracing_on、降低 printk 级别并停用启动日志采集（关闭即还原）</div></div>
+          <button class="sw" id="devSwKtraceOff" onclick="devToggleSw('devSwKtraceOff')"></button>
+        </div>
+      </div>
+
+      <div id="devZramWrap">
+      <div class="dev-sec-lbl">内存与 ZRAM 调校</div>
+      <div class="dev-card">
+        <div class="dev-row">
+          <div class="dev-mid">
+            <div class="dev-t">开启内存与 ZRAM 调校</div>
+            <div class="dev-d">关闭时还原系统原始 vm.swappiness，开启后按所选策略接管压缩倾向</div>
+          </div>
+          <button class="sw" id="swDevZramEn" onclick="devToggleSw('swDevZramEn')"></button>
+        </div>
+      </div>
+      <div class="dev-body-wrap" id="devZramBody">
+        <div class="dev-card pad">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+            <span style="font-size:13.5px;font-weight:750">ZRAM 压缩倾向 (ZRAM_SWAPPINESS)</span>
+            <span class="dev-val" id="dv_zram">60</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:7px" id="devZramPills">
+            <button class="chip" data-v="30" onclick="devPickPill('zram',30)">30 强保后台</button>
+            <button class="chip on" data-v="60" onclick="devPickPill('zram',60)">60 系统默认</button>
+            <button class="chip" data-v="80" onclick="devPickPill('zram',80)">80 均衡压缩</button>
+            <button class="chip" data-v="100" onclick="devPickPill('zram',100)">100 激进压缩</button>
+          </div>
+          <div style="font-size:11.5px;color:var(--sub);margin-top:10px;line-height:1.5">
+            数值越低越少将后台压入 ZRAM（后台留存更稳）；数值越高越积极回收物理内存，适合重载多开。
+          </div>
+        </div>
+      </div>
+      </div>
+    </div>
+
+    <!-- 6. 实时硬件诊断子页（只读） -->
+    <div class="dev-view" id="devView_diag">
+      <div class="dev-sec-row">
+        <div class="dev-sec-lbl">CPU 多簇与 GPU 实时状态</div>
+        <button class="dev-edit-btn" onclick="loadStatus();toast('已刷新硬件诊断')">刷新</button>
+      </div>
+      <div class="dev-grid2" id="diagCpuGpuGrid">
+        <div class="dev-mini"><span class="dev-mini-k">CPU 簇</span><span class="dev-mini-v">--</span><span class="dev-mini-s">读取中</span></div>
+        <div class="dev-mini"><span class="dev-mini-k">GPU</span><span class="dev-mini-v" id="diag_gpu">--</span><span class="dev-mini-s" id="diag_gpus">读取中</span></div>
+      </div>
+      <div class="dev-sec-lbl">温区、内存与充电加速状态</div>
+      <div class="dev-grid2">
+        <div class="dev-mini"><span class="dev-mini-k">SoC / 硬温控传感器</span><span class="dev-mini-v" id="diag_tcpu">--</span><span class="dev-mini-s" id="diag_thard">硬温控 --</span></div>
+        <div class="dev-mini"><span class="dev-mini-k">电池温度 / 恒温快充</span><span class="dev-mini-v" id="diag_tbatt">--</span><span class="dev-mini-s" id="diag_fchg">恒温加速未激活</span></div>
+        <div class="dev-mini"><span class="dev-mini-k">物理内存 RAM</span><span class="dev-mini-v" id="diag_ram">--</span><span class="dev-mini-s" id="diag_rams">读取中</span></div>
+        <div class="dev-mini"><span class="dev-mini-k">ZRAM / Swap</span><span class="dev-mini-v" id="diag_swap">--</span><span class="dev-mini-s" id="diag_swaps">swappiness --</span></div>
+      </div>
+      <div class="dev-sec-lbl">前台识别与 MTK 调度节点</div>
+      <div class="dev-card pad">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <div style="min-width:0">
+            <div style="font-size:12px;color:var(--sub);font-weight:650">当前前台应用</div>
+            <div style="font-size:13.5px;font-weight:800;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="diag_fg">--</div>
+          </div>
+          <span class="dev-badge accent" id="diag_fgsrc">读取中</span>
+        </div>
+        <div style="border-top:1px solid var(--line);margin-top:11px;padding-top:10px">
+          <div style="font-size:12px;color:var(--sub);font-weight:650">MTK 底层调度节点状态</div>
+          <div class="dev-node-list" id="diag_nodes">
+            <span class="dev-node-pill">读取中...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dev-dock" id="devDock">
+    <button class="btn" style="flex:0 0 auto;padding:12px 18px;border-radius:999px" id="bDevDiscard" onclick="devDiscardCurrentSub()">放弃</button>
+    <button class="btn primary" style="flex:1;padding:12px 16px;border-radius:999px" id="bDevApplySub" onclick="devApplyCurrentSub()">应用当前页修改并热重载</button>
+  </div>
+</div>
+
+<!-- 弹窗：开发者模式高风险免责声明（5 秒倒计时 + 勾选） -->
+<div class="ios-mask" id="devRiskMask" role="dialog" aria-modal="true">
+  <div class="ios-alert">
+    <div style="width:42px;height:42px;border-radius:14px;margin:0 auto 10px;background:rgba(220,38,38,.13);color:#dc2626;display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:900">!</div>
+    <div class="ios-title">高风险操作与免责声明</div>
+    <div class="dev-legal-box">
+      <p><strong>1. 硬件与发热风险：</strong>开发者模式允许修改温控保护阈值、CPU 多簇频率上限、恒温充电加速与底层调度策略。不当参数可能导致机身严重发热、电池加速老化、续航骤降、卡顿死机或异常重启。</p>
+      <p><strong>2. 责任自负：</strong>所有进阶调校均为用户主动触发的个人行为。<strong>作者不对因使用开发者模式造成的任何设备发热、硬件损耗、保修失效、数据丢失或直接/间接损失承担责任。</strong></p>
+      <p><strong>3. 一键复原：</strong>关闭开发者模式将自动恢复全部推荐默认值；若遇异常，也可在 KernelSU / Magisk 中停用模块并重启。</p>
+    </div>
+    <div class="dev-agree-row" id="devAgreeRow" onclick="devToggleAgree()">
+      <div class="dev-agree-chk" id="devAgreeChk"></div>
+      <div style="font-size:12px;font-weight:700;line-height:1.45;color:var(--fg)">我已完整阅读并理解上述风险，自愿承担全部后果，不向作者追责</div>
+    </div>
+    <div class="ios-actions">
+      <button type="button" class="ios-btn" onclick="devCloseRisk()">取消</button>
+      <button type="button" class="ios-btn danger" id="bDevRiskOk" disabled onclick="devConfirmEnable()">请先阅读 (5s)</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：Scene 风格 5 选 1 温控配置 -->
+<div class="ios-mask" id="devSceneThermMask" role="dialog" aria-modal="true" onclick="if(event.target===this)devCloseMask('devSceneThermMask')">
+  <div class="ios-alert" style="padding:16px">
+    <div class="dev-scene-list" id="devSceneList"></div>
+    <div class="ios-actions">
+      <button type="button" class="ios-btn" onclick="devCloseMask('devSceneThermMask')">取消</button>
+      <button type="button" class="ios-btn primary" onclick="devConfirmSceneTherm()">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：丧心病狂温控二次确认 -->
+<div class="ios-mask" id="devDangerConfirmMask" role="dialog" aria-modal="true" onclick="if(event.target===this)devCloseMask('devDangerConfirmMask')">
+  <div class="ios-alert">
+    <div style="width:42px;height:42px;border-radius:14px;margin:0 auto 10px;background:rgba(220,38,38,.13);color:#dc2626;display:flex;align-items:center;justify-content:center;font-size:20px">🔥</div>
+    <div class="ios-title">确认启用「丧心病狂」温控？</div>
+    <div class="ios-desc">该档位将关闭模块主动温控与充电降频，仅保留 100°C 防烧兜底。<br><strong>请务必配合散热背夹使用</strong>，切勿在无散热条件下长时间高负载游戏或边充边玩。</div>
+    <div class="ios-actions">
+      <button type="button" class="ios-btn" onclick="devCloseMask('devDangerConfirmMask')">返回重选</button>
+      <button type="button" class="ios-btn danger" onclick="devApplyDangerPreset()">自担风险，启用</button>
+    </div>
+  </div>
+</div>
+
+<div class="top-toast" id="topToast" role="status" aria-live="polite"><span class="tt-dot"></span><span id="topToastTx"></span></div>
+
+
+<!-- ==================== Left Sidebar Drawer & Original Secondary Pages ==================== -->
+<div class="xd-snap-toast" id="xdSnapToast">松手抱住主卡</div>
+<div class="sg-drawer-mask" id="sgDrawerMask"></div>
+<aside class="sg-drawer-panel" id="sgDrawerPanel" aria-label="侧边菜单">
+  <div class="sg-drawer-top">
+    <div class="sg-drawer-headbar">
+      <div class="sg-drawer-wordmark">Hyper<span>Servo</span></div>
+      <div class="sg-drawer-hd-btns">
+        <button type="button" class="sg-drawer-icon-btn" id="bDrawerTheme" title="切换深浅主题" aria-label="切换主题">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button type="button" class="sg-drawer-icon-btn" id="bDrawerClose" aria-label="关闭侧边栏">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="sg-drawer-hero">
+      <div class="sg-drawer-hero-hd">
+        <div class="sg-drawer-dev">
+          <b id="drawerDevSub">Xiaomi</b>
+          <span id="drawerVerSub">HyperOS · 未连接</span>
+        </div>
+        <div class="sg-drawer-status-pill" id="drawerDaemonPill">运行中</div>
+      </div>
+      <div class="sg-drawer-metrics">
+        <div class="sg-drawer-metric"><b id="drawerMetricProf">均衡</b><span>当前档位</span></div>
+        <div class="sg-drawer-metric"><b id="drawerMetricTemp">—</b><span>核心温度</span></div>
+        <div class="sg-drawer-metric"><b id="drawerMetricBatt">—</b><span>剩余电量</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sg-drawer-scroll" id="sgDrawerScroll">
+    <div class="sg-drawer-sec-lbl">个性化</div>
+    <button type="button" class="sg-drawer-pet-card" id="bDrawerOpenPet">
+      <div class="sg-drawer-pet-av"><img class="xd-thumb" id="drawerPetThumb" alt="小蝶" draggable="false"></div>
+      <div class="sg-drawer-pet-tx">
+        <div class="sg-drawer-pet-top">
+          <b>小蝶</b>
+          <span class="sg-drawer-pet-badge" id="drawerPetBadge">显示中</span>
+        </div>
+        <span id="drawerPetSub">主卡 · 随机互动 · 84px</span>
+      </div>
+      <span class="sg-drawer-chev"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+    </button>
+
+    <div class="sg-drawer-group">
+      <button type="button" class="sg-drawer-item" id="bDrawerOpenBg">
+        <span class="sg-drawer-item-l">
+          <span class="sg-drawer-ic ic-violet"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span>
+          <span class="sg-drawer-item-tx"><b>外观与自定义背景</b><span id="drawerBgSub">已关闭 · 点击设置</span></span>
+        </span>
+        <span class="sg-drawer-chev"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+      </button>
+      <div class="sg-drawer-lang-row">
+        <div class="sg-drawer-lang-hd">
+          <span class="sg-drawer-ic ic-blue"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+          <span class="sg-drawer-item-tx"><b>显示语言</b><span>切换界面显示语言</span></span>
+        </div>
+        <div class="sg-drawer-lang-seg" id="drawerLangSeg">
+          <button type="button" data-lang="zh-CN" class="on">简体中文</button>
+          <button type="button" data-lang="zh-TW">繁體中文</button>
+          <button type="button" data-lang="en">English</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sg-drawer-sec-lbl">工具与支持</div>
+    <div class="sg-drawer-group">
+      <button type="button" class="sg-drawer-item" id="bDrawerExport">
+        <span class="sg-drawer-item-l">
+          <span class="sg-drawer-ic ic-blue"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+          <span class="sg-drawer-item-tx"><b>导出配置备份</b><span>保存当前调度与单应用规则</span></span>
+        </span>
+        <span class="sg-drawer-chev"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+      </button>
+      <button type="button" class="sg-drawer-item" id="bDrawerImport">
+        <span class="sg-drawer-item-l">
+          <span class="sg-drawer-ic ic-green"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
+          <span class="sg-drawer-item-tx"><b>导入配置备份</b><span>从本地 .json 文件恢复</span></span>
+        </span>
+        <span class="sg-drawer-chev"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+      </button>
+      <button type="button" class="sg-drawer-item" id="bDrawerUpdate">
+        <span class="sg-drawer-item-l">
+          <span class="sg-drawer-ic ic-amber"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg></span>
+          <span class="sg-drawer-item-tx"><b>检查版本更新</b><span>客户端与模块最新版本</span></span>
+        </span>
+        <span class="sg-drawer-chev"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+      </button>
+      <button type="button" class="sg-drawer-item" id="bDrawerGuide">
+        <span class="sg-drawer-item-l">
+          <span class="sg-drawer-ic ic-cyan"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+          <span class="sg-drawer-item-tx"><b>使用教程与引导</b><span>档位说明与常见问题</span></span>
+        </span>
+        <span class="sg-drawer-chev"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+      </button>
+      <button type="button" class="sg-drawer-item" id="bDrawerDonate">
+        <span class="sg-drawer-item-l">
+          <span class="sg-drawer-ic ic-rose"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></span>
+          <span class="sg-drawer-item-tx"><b>赞赏支持</b><span>自愿支持，感谢陪伴</span></span>
+        </span>
+        <span class="sg-drawer-chev"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+      </button>
+    </div>
+  </div>
+
+  <div class="sg-drawer-foot">
+    <button type="button" class="sg-drawer-foot-btn primary" id="bDrawerEnableMod">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      <span>启动 / 刷新守护</span>
+    </button>
+    <button type="button" class="sg-drawer-foot-btn" id="bDrawerGoSettings">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>全部设置</span>
+    </button>
+  </div>
+</aside>
+
+<!-- Original Studio Secondary Page: Xiaodie -->
+<section class="xd-subpage" id="xdSubPage" aria-label="小蝶工作室">
+  <div class="xd-sub-hd">
+    <button type="button" class="xd-sub-back" id="bXdSubBack" aria-label="返回">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <div class="xd-sub-title">小蝶</div>
+    <button type="button" class="xd-master-pill" id="bXdMasterToggle">● 显示中</button>
+    <div class="xd-guide-tip" id="xdHideGuideTip" role="status">
+      <span>点这里可一键关闭 / 开启小蝶</span>
+      <button type="button" id="bXdHideTipOk">知道了</button>
+    </div>
+  </div>
+
+  <div class="xd-sub-body">
+    <input type="file" id="dollImportInput" accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream,image/png,image/webp,image/*" multiple style="display:none">
+
+    <!-- Part 1: Immersive Studio Preview Stage -->
+    <div class="xd-studio-stage" id="dollPreviewStage">
+      <div class="doll-stage-top">
+        <span id="dollStageMeta">实时预览 · 绿卡随机 · 84px</span>
+        <span style="opacity:.75">点小蝶或绿卡试互动</span>
+      </div>
+      <div class="doll-stage-canvas">
+        <div class="doll-stage-mock-wrap">
+          <div class="doll-stage-pet pose-sit" id="dollStagePet" role="button" aria-label="预览小蝶">
+            <div class="sg-doll-bubble" id="dollStageBubble"></div>
+            <div class="xd-vp"><canvas class="xd-cv"></canvas></div>
+          </div>
+          <div class="xd-mock-hero" id="xdMockHeroCard" role="button" aria-label="模拟绿色主卡">
+            <div class="xd-mock-hero-l">
+              <b>HyperServo 已激活</b>
+              <span>点击绿卡切换前/后预览</span>
+            </div>
+            <div class="xd-mock-hero-s">S</div>
+          </div>
+        </div>
+      </div>
+      <div class="xd-pose-rail" id="dollPosePills">
+        <button type="button" class="doll-pose-pill on" data-pose="sit">坐抱枕</button>
+        <button type="button" class="doll-pose-pill" data-pose="idle">待机</button>
+        <button type="button" class="doll-pose-pill" data-pose="wave">挥手</button>
+        <button type="button" class="doll-pose-pill" data-pose="jump">弹跳</button>
+        <button type="button" class="doll-pose-pill" data-pose="lie">趴着</button>
+        <button type="button" class="doll-pose-pill" data-pose="sleep">睡觉</button>
+        <button type="button" class="doll-pose-pill" data-pose="work">工作</button>
+        <button type="button" class="doll-pose-pill" data-pose="heart">比心</button>
+      </div>
+    </div>
+
+    <!-- Part 2: 2x2 Original Bento Controls -->
+    <div id="dollCtrlWrap" class="xd-bento">
+      <div class="xd-bento-card">
+        <div class="xd-bento-hd">停靠方式</div>
+        <div class="xd-chip-col" id="dollModeSeg">
+          <button type="button" class="xd-chip on" data-mode="hero">主卡坐姿</button>
+          <button type="button" class="xd-chip" data-mode="dock">底栏坐姿</button>
+          <button type="button" class="xd-chip" data-mode="float">自由拖拽</button>
+        </div>
+      </div>
+
+      <div class="xd-bento-card" id="dollLayerCard">
+        <div class="xd-bento-hd">绿卡前后</div>
+        <div class="xd-chip-col" id="dollLayerSeg">
+          <button type="button" class="xd-chip on" data-layer="random">随机互动</button>
+          <button type="button" class="xd-chip" data-layer="front">在卡片前</button>
+          <button type="button" class="xd-chip" data-layer="behind">后方趴着</button>
+        </div>
+      </div>
+
+      <div class="xd-bento-card wide">
+        <div class="xd-bento-hd">体型大小 <span id="dollSizeVal">84 px</span></div>
+        <div class="xd-chip-row" id="dollSizeSeg">
+          <button type="button" class="xd-chip" data-sz="68">小巧 68</button>
+          <button type="button" class="xd-chip on" data-sz="84">标准 84</button>
+          <button type="button" class="xd-chip" data-sz="104">偏大 104</button>
+        </div>
+        <input type="range" id="dollSizeRange" min="56" max="128" step="2" value="84" style="margin-top:2px">
+      </div>
+
+      <div class="xd-bento-card wide">
+        <div class="xd-bento-hd">互动偏好</div>
+        <div class="xd-mini-sw-row">
+          <div><b>拖拽磁吸吸附</b><span>自由拖拽靠近绿卡或底栏自动抱住</span></div>
+          <div class="sw on" id="swDollSnap" role="switch" aria-checked="true" tabindex="0"></div>
+        </div>
+        <div class="xd-mini-sw-row" style="border-top:1px solid var(--line);padding-top:8px">
+          <div><b>安静模式</b><span>只做动作，不冒文字气泡</span></div>
+          <div class="sw" id="swDollQuiet" role="switch" aria-checked="false" tabindex="0"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Part 3: Compact Horizontal Partner Strip -->
+    <div class="xd-bento-card">
+      <div class="xd-bento-hd">伙伴库 <span>支持 .zip / PNG</span></div>
+      <div class="xd-pack-rail" id="dollPetGrid"></div>
+      <div class="doll-hint">自由拖拽时靠近绿色主卡或底栏边缘会自动磁吸抱住；已吸附时按住拖开即可脱离。长按导入的宠物可删除。</div>
+      <div class="xd-pack-guide">
+        <span class="xd-pg-t">自定义像素 / 宠物包怎么制作？</span>
+        支持直接导入 <b>.zip 宠物包</b> 或 <b>多选透明底 PNG / WebP 图片</b>：
+        <ul>
+          <li><b>文件命名</b>：压缩包内放透明底图片，按动作命名为 <code>idle.png</code>（待机）、<code>wave.png</code>（挥手）、<code>jump.png</code>（弹跳）、<code>sit.png</code>（坐姿），可选 <code>lie</code> / <code>sleep</code> / <code>work</code> / <code>heart</code>；缺省动作会自动复用已有图片。</li>
+          <li><b>像素画导出建议</b>：画布保持纯透明底（推荐 <code>72×116</code> 或 <code>96×112</code> 等竖版比例），放大导出时请选<b>最近邻（无抗锯齿/关闭平滑）</b>，避免产生半透明灰边；导入后会自动按 Canvas 1:1 点对点锐利渲染。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Secondary Page: Appearance & Custom Background (Migrated #customBgCard) -->
+<section class="xd-subpage" id="bgSubPage" aria-label="外观与自定义背景">
+  <div class="bg-sub-live-img" id="bgSubLiveImg" aria-hidden="true"></div>
+  <div class="bg-sub-live-scrim" aria-hidden="true"></div>
+  <div class="xd-sub-hd">
+    <button type="button" class="xd-sub-back" id="bBgSubBack" aria-label="返回">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <div class="xd-sub-title">外观与自定义背景</div>
+    <span style="width:38px"></span>
+  </div>
+  <div class="xd-sub-body" id="bgSubBody">
+    <div class="bg-live-stage" id="bgLiveStage">
+      <div class="bg-live-top">
+        <span>实时效果预览</span>
+        <span class="bg-live-chip" id="bgLiveReadout">未启用背景</span>
+      </div>
+      <div class="bg-mock-hero">
+        <div>
+          <b>HyperServo 已激活</b>
+          <span>拖动下方滑条实时看毛玻璃与模糊变化</span>
+        </div>
+        <div class="bg-mock-s">S</div>
+      </div>
+      <div class="bg-mock-row">
+        <div class="bg-mock-tile"><small>当前档位</small><b>均衡</b></div>
+        <div class="bg-mock-tile"><small>核心 / 电池温度</small><b>42° / 31°</b></div>
+      </div>
+    </div>
+    <div class="card" id="customBgCard">
+    <div class="card-hd">自定义背景 <span id="bgStatusTag">已关闭</span></div>
+    <input type="file" id="bgFileInput" accept="image/*" style="display:none">
+    <div class="sw-row" style="border-bottom:none;padding:4px 0">
+      <div class="sw-tx">
+        <b>启用自定义背景图片</b>
+        <span>开启后可从相册选图并自动启用毛玻璃卡片</span>
+      </div>
+      <button class="sw" id="swCustomBg" type="button" aria-label="启用自定义背景图片"></button>
+    </div>
+    <div id="bgPanelBody" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
+      <div class="bg-preview-strip">
+        <div class="bg-thumb" id="bgThumb">未选图</div>
+        <div class="bg-meta">
+          <b id="bgMetaTitle">尚未选择背景图片</b>
+          <span id="bgMetaSub">点击下方按钮从相册选图，自动压缩本地保存</span>
+        </div>
+      </div>
+      <div class="btn-grid">
+        <button class="btn primary" id="bPickBg" type="button">选择背景图片</button>
+        <button class="btn" id="bClearBg" type="button" style="display:none">清除图片</button>
+      </div>
+      <button class="bg-tune-toggle" id="bToggleBgTune" type="button" style="display:none" aria-expanded="false">
+        <span class="bt-left">调整显示效果</span>
+        <span class="bt-right">
+          <span id="bgTuneSummary">模糊 6px · 不透明 74%</span>
+          <svg class="bt-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </span>
+      </button>
+      <div id="bgTuneWrap" style="display:none;margin-top:8px">
+        <div class="bg-sl-row">
+          <div class="bg-sl-hd">背景模糊度 <span id="bgBlurVal">6 px</span></div>
+          <input type="range" id="bgBlurRange" min="0" max="24" step="1" value="6">
+        </div>
+        <div class="bg-sl-row">
+          <div class="bg-sl-hd">卡片不透明度（毛玻璃） <span id="bgAlphaVal">74%</span></div>
+          <input type="range" id="bgAlphaRange" min="45" max="95" step="1" value="74">
+        </div>
+        <div class="bg-sl-row">
+          <div class="bg-sl-hd">背景护眼蒙版 <span id="bgScrimVal">18%</span></div>
+          <input type="range" id="bgScrimRange" min="0" max="60" step="2" value="18">
+        </div>
+      </div>
+    </div>
+  </div>
+  </div>
+</section>
+
+<!-- Xiaodie Pixel Pet Hosts (Dock & Free-Float Modes) -->
+<div class="sg-doll-actor pose-sit" id="dollDockHost" role="button" aria-label="小蝶">
+  <div class="sg-doll-bubble"></div>
+  <div class="xd-vp"><canvas class="xd-cv"></canvas></div>
+</div>
+<div class="sg-doll-actor pose-idle snap-right" id="dollFloatHost" role="button" aria-label="可拖拽小蝶">
+  <button type="button" class="xd-close-btn" id="xdFloatClose" aria-label="隐藏小蝶">×</button>
+  <div class="sg-doll-bubble"></div>
+  <div class="xd-vp"><canvas class="xd-cv"></canvas></div>
+</div>
+
+
+
+
+<!-- ==================== HyperOS / Miuix 夜间时段滚轮选择器 ==================== -->
+<!-- Secondary Page: Reward / Support (WeChat QR Code) -->
+<section class="xd-subpage" id="donateSubPage" aria-label="赞赏支持">
+  <div class="xd-sub-hd">
+    <button type="button" class="xd-sub-back" id="bDonateSubBack" aria-label="返回">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <div class="xd-sub-title">赞赏支持</div>
+    <span style="width:38px"></span>
+  </div>
+  <div class="xd-sub-body donate-sub-body">
+    <div class="donate-qr-wrap">
+      <div class="donate-qr-ring" aria-hidden="true"></div>
+      <div class="donate-qr-card" id="donateQrCard" role="button" tabindex="0" aria-label="赞赏码">
+        <img class="donate-qr-img" src="img/reward_wx.webp" alt="雨终寒 的微信赞赏码" decoding="async">
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="sgTimeMask" aria-hidden="true"></div>
+<div id="sgTimeSheet" role="dialog" aria-modal="true" aria-label="调整夜间时段">
+  <div class="tp-handle"></div>
+  <div class="tp-head">
+    <div class="tp-title">夜间省电时段</div>
+    <div class="tp-dur" id="tpDurBadge">共 7 小时 30 分</div>
+  </div>
+  <div class="tp-seg">
+    <button type="button" id="tpTabStart" class="on"><span>开始</span><b id="tpSegStartVal">23:30</b></button>
+    <button type="button" id="tpTabEnd"><span>结束</span><b id="tpSegEndVal">07:00</b></button>
+  </div>
+  <div class="tp-stage">
+    <div class="tp-bar"></div>
+    <div class="tp-col-wrap">
+      <div class="tp-col" id="tpColH"></div>
+      <span class="tp-unit">时</span>
+    </div>
+    <div class="tp-colon">:</div>
+    <div class="tp-col-wrap">
+      <div class="tp-col" id="tpColM"></div>
+      <span class="tp-unit">分</span>
+    </div>
+  </div>
+  <div class="tp-presets" id="tpPresets">
+    <button type="button" class="tp-preset" data-s="23:00" data-e="07:00">23:00–07:00</button>
+    <button type="button" class="tp-preset" data-s="23:30" data-e="07:00">23:30–07:00</button>
+    <button type="button" class="tp-preset" data-s="00:00" data-e="07:30">00:00–07:30</button>
+    <button type="button" class="tp-preset" data-s="01:00" data-e="08:00">01:00–08:00</button>
+  </div>
+  <div class="tp-acts">
+    <button type="button" class="tp-cancel" id="tpCancel">取消</button>
+    <button type="button" class="tp-ok" id="tpConfirm">确定</button>
+  </div>
+</div>
+
+<!-- Modular App Scripts (Zero-Build Native WebView Load Order) -->
+<script src="js/bridge.js"></script>
+<script src="js/pages.js"></script>
+<script src="js/onboarding.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/features.js"></script>
+<script src="js/dev.js"></script>
+<script src="js/device.js"></script>
+<script src="js/extras.js"></script>
+
+
+<div id="sgLangOverlay" aria-hidden="true"><div class="sg-lang-card"><span class="sg-lang-spin"></span><span class="sg-lang-txt" id="sgLangOverlayTxt">切换中…</span></div></div>
+</body>
+</html>
