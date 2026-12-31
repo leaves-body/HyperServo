@@ -14,6 +14,7 @@ GED_UPBOUND=/sys/module/ged/parameters/gpu_cust_upbound_freq
 GUI=$RUNDIR/gpu.state
 
 gpu_devfreq_dir() {
+  [ -d /sys/class/devfreq/gpufreq ] && { printf '%s' /sys/class/devfreq/gpufreq; return 0; }
   for d in /sys/class/devfreq/*; do
     [ -d "$d" ] || continue
     IFS= read -r n < "$d/name" 2>/dev/null || n=''
@@ -114,6 +115,7 @@ opp_index_of() {
 gpu_lock_kgsl() {
   target_mhz=$1
   [ -f "$KGSL_DIR/max_gpuclk" ] || return 2
+  [ -w "$KGSL_DIR/max_gpuclk" ] || return 2
   hz=$((target_mhz * 1000000))
   IFS= read -r cur < "$KGSL_DIR/max_gpuclk" 2>/dev/null || cur=''
   cur=${cur%%${_CR}*}
@@ -141,7 +143,23 @@ gpu_lock_devfreq() {
   d=$(gpu_devfreq_dir)
   [ -n "$d" ] || return 2
   [ -f "$d/max_freq" ] || return 2
-  hz=$((target_mhz * 1000000))
+  [ -w "$d/max_freq" ] || return 1
+  # Auto-detect devfreq unit (Hz vs kHz vs MHz) from current max_freq / available_frequencies
+  _sample=''
+  IFS= read -r _sample < "$d/max_freq" 2>/dev/null || _sample=''
+  _sample=${_sample%%${_CR}*}
+  case "$_sample" in ''|*[!0-9]*) _sample='' ;; esac
+  if [ -z "$_sample" ] && [ -r "$d/available_frequencies" ]; then
+    _sample=$(tr ' ' '
+' < "$d/available_frequencies" 2>/dev/null | grep -E '^[0-9]+$' | head -n 1)
+  fi
+  if [ -n "$_sample" ] && [ "$_sample" -gt 10000 ] && [ "$_sample" -le 10000000 ] 2>/dev/null; then
+    hz=$((target_mhz * 1000))
+  elif [ -n "$_sample" ] && [ "$_sample" -le 10000 ] 2>/dev/null; then
+    hz=$target_mhz
+  else
+    hz=$((target_mhz * 1000000))
+  fi
   IFS= read -r cur < "$d/max_freq" 2>/dev/null || cur=''
   cur=${cur%%${_CR}*}
   if [ "$cur" = "$hz" ]; then

@@ -98,9 +98,16 @@ pub fn discover_cpu_topology(cpubase: &Path) -> CpuTopology {
         if !path.is_dir() {
             continue;
         }
-        let hw_max_khz = match sysfs::read_u64(path.join("cpuinfo_max_freq")) {
-            Some(v) if v > 0 => v,
-            _ => return CpuTopology::invalid(format!("unreadable_max_freq:{}", name)),
+        let hw_max_khz = match sysfs::read_u64(path.join("cpuinfo_max_freq"))
+            .filter(|&v| v > 0)
+            .or_else(|| sysfs::read_u64(path.join("scaling_max_freq")).filter(|&v| v > 0))
+            .or_else(|| {
+                sysfs::read_trim(path.join("scaling_available_frequencies"))
+                    .and_then(|s| s.split_whitespace().filter_map(|t| t.parse::<u64>().ok()).max())
+                    .filter(|&v| v > 0)
+            }) {
+            Some(v) => v,
+            None => continue,
         };
         let raw_cpus = sysfs::read_trim(path.join("related_cpus"))
             .or_else(|| sysfs::read_trim(path.join("affected_cpus")))

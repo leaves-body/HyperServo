@@ -16,7 +16,7 @@ use config::{AppRules, Config, Profile, CONTRACT_KEY_COUNT};
 use engine::{DynamicEngine, TelemetrySnapshot};
 use guard::GuardContext;
 
-const VERSION: &str = "v3.0.0";
+const VERSION: &str = "v3.0.1";
 
 fn print_usage() {
     println!("hyperservod {} (HyperServo native Rust core)", VERSION);

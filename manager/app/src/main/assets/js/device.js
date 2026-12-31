@@ -2,81 +2,148 @@
 (function() {
   /* ==================== 1. Extensible Device Name Interface ==================== */
   var DEVICE_CATALOG = {
+    // Xiaomi 18 / 17 / 15S / 15 / 14 / 13 / 12 / 11
     'venice': 'Xiaomi 18',
     'hongkong': 'Xiaomi 18 Pro',
     'madrid': 'Xiaomi 18 Pro Max',
     'lhasa': 'Xiaomi 18 Fold',
-    'athens': 'REDMI K100',
-    'songyuan': 'REDMI K100 Pro Max',
     'pudding': 'Xiaomi 17',
     'pandora': 'Xiaomi 17 Pro',
     'popsicle': 'Xiaomi 17 Pro Max',
     'byron': 'Xiaomi 17 Max',
     'nezha': 'Xiaomi 17 Ultra',
     'dijun': 'Xiaomi 15S Pro',
-    'bixi': 'Xiaomi MIX Flip 2',
-    'luming': 'Xiaomi Civi 5 Pro',
-    'yupei': 'Xiaomi Pad 8',
-    'piano': 'Xiaomi Pad 8 Pro',
-    'jinghu': 'Xiaomi Pad 7 Ultra',
-    'warsaw': 'REDMI K90 Ultra',
-    'myron': 'REDMI K90 Pro Max',
-    'prague': 'REDMI K90 Max',
-    'annibale': 'REDMI K90',
-    'dali': 'REDMI K80 Ultra',
-    'dash': 'REDMI Turbo 5 Max',
-    'klee': 'REDMI Turbo 5',
-    'yili': 'REDMI K Pad 2',
-    'turner': 'REDMI K Pad',
-    'rothko': 'REDMI K70 Ultra',
-    '2407frk8ec': 'REDMI K70 Ultra',
-    'zorn': 'REDMI K80',
-    'miro': 'REDMI K80 Pro',
-    'vermeer': 'REDMI K70',
-    'manet': 'REDMI K70 Pro',
-    'duchamp': 'REDMI K70E',
-    'corot': 'REDMI K60 Ultra',
-    'mondrian': 'REDMI K60',
-    'socrates': 'REDMI K60 Pro',
-    'rembrandt': 'Redmi K60E',
-    'diting': 'Redmi K50 Ultra',
-    'matisse': 'Redmi K50 Pro',
-    'rubens': 'Redmi K50',
-    'ingres': 'Redmi K50G',
-    'onyx': 'REDMI Turbo 4 Pro',
-    'rodin': 'REDMI Turbo 4',
-    'peridot': 'REDMI Turbo 3',
-    'marble': 'Redmi Note 12 Turbo',
-    'xaga': 'Redmi Note 11T Pro',
-    '22041216c': 'Redmi Note 11T Pro',
-    'xagapro': 'Redmi Note 11T Pro+',
-    '22041216uc': 'Redmi Note 11T Pro+',
+    '25042pn24c': 'Xiaomi 15S Pro',
     'dada': 'Xiaomi 15',
+    '24129pn74c': 'Xiaomi 15',
+    '24129pn74g': 'Xiaomi 15',
     'haotian': 'Xiaomi 15 Pro',
+    '24101pn0cc': 'Xiaomi 15 Pro',
     'xuanyuan': 'Xiaomi 15 Ultra',
+    '25010pn30c': 'Xiaomi 15 Ultra',
+    '25010pn30g': 'Xiaomi 15 Ultra',
     'houji': 'Xiaomi 14',
+    '23127pn0cc': 'Xiaomi 14',
+    '23127pn0cg': 'Xiaomi 14',
     'shennong': 'Xiaomi 14 Pro',
+    '23116pn5bc': 'Xiaomi 14 Pro',
     'aurora': 'Xiaomi 14 Ultra',
+    '24030pn60c': 'Xiaomi 14 Ultra',
+    '24030pn60g': 'Xiaomi 14 Ultra',
+    'degas': 'Xiaomi 14T',
     'fuxi': 'Xiaomi 13',
+    '2211133c': 'Xiaomi 13',
+    '2211133g': 'Xiaomi 13',
     'nuwa': 'Xiaomi 13 Pro',
+    '2210132c': 'Xiaomi 13 Pro',
     'ishtar': 'Xiaomi 13 Ultra',
+    '2304fpn6dc': 'Xiaomi 13 Ultra',
+    'aristotle': 'Xiaomi 13T',
     'thor': 'Xiaomi 12S Ultra',
     'unicorn': 'Xiaomi 12S Pro',
     'mayfly': 'Xiaomi 12S',
     'zeus': 'Xiaomi 12 Pro',
     'daumier': 'Xiaomi 12 Pro 天玑版',
     'cupid': 'Xiaomi 12',
-    'chenfeng': 'Xiaomi Civi 4 Pro',
-    'yuechu': 'Xiaomi Civi 3',
+    'psyche': 'Xiaomi 12X',
+    'plato': 'Xiaomi 12T',
+    'venus': 'Xiaomi 11',
+    'star': 'Xiaomi 11 Pro / Ultra',
+    'haydn': 'Xiaomi 11i / K40 Pro',
+    // MIX & Civi
+    'bixi': 'Xiaomi MIX Flip 2',
     'ruyi': 'Xiaomi MIX Flip',
     'goku': 'Xiaomi MIX Fold 4',
     'babylon': 'Xiaomi MIX Fold 3',
     'zizhan': 'Xiaomi MIX Fold 2',
+    'cetus': 'Xiaomi MIX Fold',
+    'odin': 'Xiaomi MIX 4',
+    'luming': 'Xiaomi Civi 5 Pro',
+    'chenfeng': 'Xiaomi Civi 4 Pro',
+    'yuechu': 'Xiaomi Civi 3',
+    'ziyi': 'Xiaomi Civi 2',
+    'mona': 'Xiaomi Civi',
+    // Pad 系列
+    'yupei': 'Xiaomi Pad 8',
+    'piano': 'Xiaomi Pad 8 Pro',
+    'jinghu': 'Xiaomi Pad 7 Ultra',
     'muyu': 'Xiaomi Pad 7 Pro',
     'uke': 'Xiaomi Pad 7',
     'sheng': 'Xiaomi Pad 6S Pro',
     'yudi': 'Xiaomi Pad 6 Max',
-    'liuqin': 'Xiaomi Pad 6 Pro'
+    'liuqin': 'Xiaomi Pad 6 Pro',
+    'pipa': 'Xiaomi Pad 6',
+    'dagu': 'Xiaomi Pad 5 Pro 12.4',
+    'elish': 'Xiaomi Pad 5 Pro',
+    'nabu': 'Xiaomi Pad 5',
+    'yili': 'REDMI K Pad 2',
+    'turner': 'REDMI K Pad',
+    'dizi': 'Redmi Pad Pro',
+    'ruan': 'Redmi Pad Pro 5G',
+    'xun': 'Redmi Pad SE',
+    'yunluo': 'Redmi Pad',
+    // REDMI K 系列
+    'athens': 'REDMI K100',
+    'songyuan': 'REDMI K100 Pro Max',
+    'warsaw': 'REDMI K90 Ultra',
+    'myron': 'REDMI K90 Pro Max',
+    'prague': 'REDMI K90 Max',
+    'annibale': 'REDMI K90',
+    'dali': 'REDMI K80 Ultra',
+    'miro': 'REDMI K80 Pro',
+    '24122rkc7c': 'REDMI K80 Pro',
+    'zorn': 'REDMI K80',
+    '24117rk2cc': 'REDMI K80',
+    'rothko': 'REDMI K70 Ultra',
+    '2407frk8ec': 'REDMI K70 Ultra',
+    'manet': 'REDMI K70 Pro',
+    '23117rk66c': 'REDMI K70 Pro',
+    'vermeer': 'REDMI K70',
+    '23113rkc6c': 'REDMI K70',
+    'duchamp': 'REDMI K70E',
+    '2311drk48c': 'REDMI K70E',
+    'corot': 'REDMI K60 Ultra',
+    '23078rkd5c': 'REDMI K60 Ultra',
+    'socrates': 'REDMI K60 Pro',
+    'mondrian': 'REDMI K60',
+    'rembrandt': 'Redmi K60E',
+    'diting': 'Redmi K50 Ultra',
+    'matisse': 'Redmi K50 Pro',
+    'rubens': 'Redmi K50',
+    'ingres': 'Redmi K50G',
+    'munch': 'Redmi K40S',
+    'alioth': 'Redmi K40',
+    'ares': 'Redmi K40 游戏增强版',
+    'apollo': 'Redmi K30S Ultra',
+    'lmi': 'Redmi K30 Pro',
+    // REDMI Turbo & Note 系列
+    'dash': 'REDMI Turbo 5 Max',
+    'klee': 'REDMI Turbo 5',
+    'onyx': 'REDMI Turbo 4 Pro',
+    'rodin': 'REDMI Turbo 4',
+    'peridot': 'REDMI Turbo 3',
+    '24069ra21c': 'REDMI Turbo 3',
+    'amethyst': 'Redmi Note 14 Pro+',
+    'malachite': 'Redmi Note 14 Pro',
+    'beryl': 'Redmi Note 14',
+    'zircon': 'Redmi Note 13 Pro+',
+    'garnet': 'Redmi Note 13 Pro',
+    'gold': 'Redmi Note 13',
+    'sapphire': 'Redmi Note 13 4G',
+    'marble': 'Redmi Note 12 Turbo',
+    '23049rad8c': 'Redmi Note 12 Turbo',
+    'pearl': 'Redmi Note 12T Pro',
+    'ruby': 'Redmi Note 12 Pro / Pro+',
+    'tapas': 'Redmi Note 12 4G',
+    'topaz': 'Redmi Note 12 4G NFC',
+    'xaga': 'Redmi Note 11T Pro',
+    '22041216c': 'Redmi Note 11T Pro',
+    'xagapro': 'Redmi Note 11T Pro+',
+    '22041216uc': 'Redmi Note 11T Pro+',
+    'pissarro': 'Redmi Note 11 Pro / Pro+',
+    'chopin': 'Redmi Note 10 Pro 5G',
+    // POCO 专属代号（同硬件与国行共享代号的已覆盖）
+    'emerald': 'POCO M6 Pro'
   };
   var currentDeviceName = 'Xiaomi';
   try {
@@ -122,7 +189,6 @@
 
   function resolveSocName(raw, codename) {
     var src = String(raw || '').trim();
-    if (!src) return '';
     var up = src.toUpperCase();
     var code = String(codename || '').trim().toLowerCase();
     if (/SM8975/.test(up)) return '骁龙 8 Elite Gen 6 Pro';
@@ -139,11 +205,17 @@
     if (/SM8250|KONA/.test(up)) return '骁龙 870 / 865';
     if (/SM7675/.test(up)) return '骁龙 7+ Gen 3';
     if (/SM7475/.test(up)) return '骁龙 7+ Gen 2';
-    if (/SM7635/.test(up)) return '骁龙 7s Gen 3';
-    if (/SM7435/.test(up)) return '骁龙 7s Gen 2';
+    if (/SM7550|CROW/.test(up)) return '骁龙 7 Gen 3';
+    if (/SM7635|VOLCANO/.test(up)) return '骁龙 7s Gen 3';
+    if (/SM7435|PARROT/.test(up)) return '骁龙 7s Gen 2';
     if (/SM7325/.test(up)) return '骁龙 778G';
+    if (/SM6450/.test(up)) return '骁龙 6 Gen 1';
+    if (/SM6375/.test(up)) return '骁龙 695';
+    if (/SM6225/.test(up)) return '骁龙 685 / 680';
+    if (/SM4450/.test(up)) return '骁龙 4 Gen 2';
     if (/XRING.*O3/.test(up)) return '玄戒 O3';
-    if (/XRING/.test(up)) return '玄戒 O1';
+    if (/XRING.*O2/.test(up)) return '玄戒 O2';
+    if (/XRING|O1_ASIC|^O1$/.test(up) || code === 'dijun' || code === 'jinghu') return '玄戒 O1';
     if (/MT6993/.test(up)) return '天玑 9500';
     if (/MT6991/.test(up)) return (code === 'dali' || code === 'turner' || code === 'yili') ? '天玑 9400+' : '天玑 9400';
     if (/MT6989/.test(up)) return (code === 'rothko' || /K70 Ultra/i.test(currentDeviceName)) ? '天玑 9300+' : '天玑 9300';
@@ -151,11 +223,16 @@
     if (/MT6983/.test(up)) return '天玑 9000';
     if (/MT6899/.test(up)) return '天玑 8400-Ultra';
     if (/MT6897/.test(up)) return '天玑 8300-Ultra';
+    if (/MT6896/.test(up)) return '天玑 8200-Ultra';
     if (/MT6895/.test(up)) return '天玑 8100';
     if (/MT6893/.test(up)) return '天玑 1200';
     if (/MT6886/.test(up)) return '天玑 7200-Ultra';
-    if (/MT6878/.test(up)) return '天玑 7300';
+    if (/MT6878/.test(up)) return '天玑 7300-Ultra';
     if (/MT6877/.test(up)) return '天玑 1080';
+    if (/MT6855/.test(up)) return '天玑 7025-Ultra';
+    if (/MT6835/.test(up)) return '天玑 6300 / 6100+';
+    if (/MT6833/.test(up)) return '天玑 6080 / 810';
+    if (/MT6789/.test(up)) return 'Helio G99-Ultra';
     return src;
   }
 

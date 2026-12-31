@@ -495,7 +495,7 @@ function unlockAndEnter() {
   return finishEnter();
 }
 
-var OB_MIN_MOD_VER = '3.0.0';
+var OB_MIN_MOD_VER = '3.0.1';
 
 function obCmpVer(a, b) {
   if (typeof cmpVer === 'function') return cmpVer(a, b);

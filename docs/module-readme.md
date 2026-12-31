@@ -1,4 +1,4 @@
-# HyperServo v3.0.0（正式版）
+# HyperServo v3.0.1（正式版）
 
 面向 **Xiaomi / REDMI / POCO（HyperOS / MIUI）** 的通用智能场景调度模块，自适应骁龙 / 天玑 / 玄戒多核多簇架构。
 Magisk / KernelSU / APatch 通用，**高频核心（常驻守护、调参引擎、电源控制与实时遥测）采用原生静态 Rust 二进制（`hyperservod`），低频管理命令与 Framework 联动保留 Shell**，全参数可一键还原。
@@ -6,7 +6,7 @@ Magisk / KernelSU / APatch 通用，**高频核心（常驻守护、调参引擎
 > 本模块为作者独立原创开发，支持 **天玑 8100 / 骁龙 7+ Gen 2 / 骁龙 8 Gen 1 / 玄戒 O1** 及以上芯片的小米 / REDMI / POCO 机型（涵盖小米 12–18 系列、15S Pro、K50–K100 系列、Turbo 3–5、Pad 6S/7/8/K Pad 等）。
 > **不满足品牌或芯片门槛的设备会被安全拦截，不会写入任何节点。刷入前请备份。**
 
-## v3.0.0 核心特性与修复
+## v3.0.1 核心特性与修复
 
 - **原生 Rust 核心（`hyperservod`）**：纯 Rust 标准库零外部依赖静态编译（`arm64-v8a`，约 581 KB），直接读写 sysfs/cgroup 节点。
   - **更低切档开销**：K70 至尊版实测核心 `rust_apply` 约 0–20 ms，完整 `ctl.sh apply` 链路约 430 ms（原纯 Shell 为 5–37 秒）。
@@ -18,7 +18,7 @@ Magisk / KernelSU / APatch 通用，**高频核心（常驻守护、调参引擎
   - `apply.lock` 互斥锁由 Rust 与 Shell 共享；`mine.boot_id` 与 Shell 完全对齐，同 boot 覆盖升级不会误删归属记录。
   - 内置守护看门狗：若 `hyperservod` 异常退出，自动清理可能残留的深睡 `force-idle` 并最多重试 3 次，仍失败或二进制缺失时自动回退 Shell `scened.sh`。
   - 旁路供电保持移除；恒温快充采用 `charge_control_limit` + `sconfig` 双节点写入与严格还原校检。
-- **配套客户端**：推荐搭配 **HyperServo App `v3.0.0`**（`com.hyperservo.app`）。
+- **配套客户端**：推荐搭配 **HyperServo App `v3.0.1`**（`com.hyperservo.app`）。
 
 ## 档位策略概览
 

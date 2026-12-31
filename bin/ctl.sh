@@ -1677,7 +1677,7 @@ do_telemetry() {
   fi
   printf '{'
   _mv=$(sed -n 's/^version=v\{0,1\}//p' "$HYPERSERVO_ROOT/module.prop" 2>/dev/null | head -n 1)
-  [ -z "$_mv" ] && _mv=3.0.0
+  [ -z "$_mv" ] && _mv=3.0.1
   printf '"version":"%s",' "$(json_esc "$_mv")"
   printf '"api_version":%s,' "${HYPERSERVO_API_VERSION:-2}"
   _dev_name=$(read_device_field DEVICE_NAME)
@@ -1801,7 +1801,7 @@ do_telemetry() {
     _soc_name=$(sed -n 's/^SOC_NAME=//p' "$_hw_cache" 2>/dev/null | head -n 1)
     _gpu_name=$(sed -n 's/^GPU_NAME=//p' "$_hw_cache" 2>/dev/null | head -n 1)
     case "$_soc_name" in
-      MT6*|mt6*|SM*|sm*|SDM*|sdm*|QCM*|qcm*|Unknown*) _soc_name=''; _gpu_name='' ;;
+      MT6*|mt6*|SM*|sm*|SDM*|sdm*|QCM*|qcm*|O1_*|o1_*|O1|XRING*|xring*|Unknown*) _soc_name=''; _gpu_name='' ;;
     esac
   fi
   if [ -z "$_soc_name" ] || [ -z "$_gpu_name" ]; then
@@ -1818,7 +1818,9 @@ do_telemetry() {
       *SM8850*|*sm8850*|*:canoe) _soc_name='骁龙 8 Elite Gen 5'; _gpu_name='Adreno 840' ;;
       *SM8750*|*sm8750*|*:sun) _soc_name='骁龙 8 至尊版'; _gpu_name='Adreno 830' ;;
       *XRING*O3*|*xring*o3*) _soc_name='玄戒 O3'; _gpu_name='Immortalis GPU' ;;
-      *XRING*|*xring*|*Xring*) _soc_name='玄戒 O1'; _gpu_name='Immortalis-G925' ;;
+      *XRING*O3*|*xring*o3*) _soc_name='玄戒 O3'; _gpu_name='Immortalis GPU' ;;
+      *XRING*O2*|*xring*o2*) _soc_name='玄戒 O2'; _gpu_name='Immortalis GPU' ;;
+      *XRING*|*xring*|*Xring*|*O1_asic*|*O1_ASIC*|*o1_asic*|O1:*) _soc_name='玄戒 O1'; _gpu_name='Immortalis-G925' ;;
       *MT6993*|*mt6993*) _soc_name='天玑 9500'; _gpu_name='Mali GPU' ;;
       *SM8650*|*sm8650*|*:pineapple) _soc_name='骁龙 8 Gen 3'; _gpu_name='Adreno 750' ;;
       *SM8635*|*sm8635*|*:cliffs) _soc_name='骁龙 8s Gen 3'; _gpu_name='Adreno 735' ;;
@@ -1846,6 +1848,16 @@ do_telemetry() {
       *MT6886*|*mt6886*) _soc_name='天玑 7200-Ultra'; _gpu_name='Mali-G610' ;;
       *MT6878*|*mt6878*) _soc_name='天玑 7300'; _gpu_name='Mali-G615' ;;
       *MT6877*|*mt6877*) _soc_name='天玑 1080'; _gpu_name='Mali-G68' ;;
+      *MT6896*|*mt6896*) _soc_name='天玑 8200-Ultra'; _gpu_name='Mali-G610' ;;
+      *MT6855*|*mt6855*) _soc_name='天玑 7025-Ultra'; _gpu_name='IMG BXM' ;;
+      *MT6835*|*mt6835*) _soc_name='天玑 6300 / 6100+'; _gpu_name='Mali-G57' ;;
+      *MT6833*|*mt6833*) _soc_name='天玑 6080 / 810'; _gpu_name='Mali-G57' ;;
+      *MT6789*|*mt6789*) _soc_name='Helio G99-Ultra'; _gpu_name='Mali-G57' ;;
+      *SM7550*|*sm7550*|*:crow) _soc_name='骁龙 7 Gen 3'; _gpu_name='Adreno 720' ;;
+      *SM6450*|*sm6450*) _soc_name='骁龙 6 Gen 1'; _gpu_name='Adreno 710' ;;
+      *SM6375*|*sm6375*) _soc_name='骁龙 695'; _gpu_name='Adreno 619' ;;
+      *SM6225*|*sm6225*) _soc_name='骁龙 685 / 680'; _gpu_name='Adreno 610' ;;
+      *SM4450*|*sm4450*) _soc_name='骁龙 4 Gen 2'; _gpu_name='Adreno 613' ;;
       *)
         _soc_name=${_soc_raw:-Unknown SoC}
         if [ -n "$_kgsl_mdl" ]; then _gpu_name="$_kgsl_mdl"
@@ -1957,7 +1969,7 @@ do_status() {
   esac
   printf '==========================================\n'
   _mv=$(sed -n 's/^version=v\{0,1\}//p' "$HYPERSERVO_ROOT/module.prop" 2>/dev/null | head -n 1)
-  [ -z "$_mv" ] && _mv=3.0.0
+  [ -z "$_mv" ] && _mv=3.0.1
   printf ' HyperServo  v%s\n' "$_mv"
   printf '==========================================\n'
   printf ' 机型      : %s\n' "$dev"
@@ -2726,7 +2738,7 @@ EOF_PS_DL
     ;;
 
   *)
-    printf 'HyperServo v3.0.0\n'
+    printf 'HyperServo v3.0.1\n'
     printf '用法: ctl.sh <command>\n'
     printf '  status              查看完整状态\n'
     printf '  telemetry           输出 JSON 实时遥测\n'

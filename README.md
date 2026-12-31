@@ -22,7 +22,7 @@
     <a href="https://github.com/leaves-body/HyperServo/issues"><img alt="issues" src="https://img.shields.io/github/issues/leaves-body/HyperServo?label=issues&color=2f3640&labelColor=555" /></a>
     <img alt="android" src="https://img.shields.io/badge/Android-14%2B-3ddc84?labelColor=555" />
     <img alt="root" src="https://img.shields.io/badge/Magisk%20KernelSU%20APatch-8b5cf6?labelColor=555" />
-    <img alt="version" src="https://img.shields.io/badge/version-v3.0.0-3277f6?labelColor=555" />
+    <img alt="version" src="https://img.shields.io/badge/version-v3.0.1-3277f6?labelColor=555" />
   </p>
 </div>
 
@@ -30,7 +30,7 @@
 
 ## 简介
 
-**HyperServo** 是面向 **Xiaomi / Redmi / POCO** 的通用智能场景调度模块（天玑 / 骁龙双平台，HyperOS 含 HyperOS 4），模块 id `hyperservo`，配套 App `com.hyperservo.app`，当前 **v3.0.0 正式版**。Rust 原生守护负责调度/调参/遥测，Shell 负责围栏/Joyose/刷新率联动（围栏默认关闭、由用户在 App 中自行选择开启），配置契约 81 项。
+**HyperServo** 是面向 **Xiaomi / Redmi / POCO** 的通用智能场景调度模块（天玑 / 骁龙双平台，HyperOS 含 HyperOS 4），模块 id `hyperservo`，配套 App `com.hyperservo.app`，当前 **v3.0.1 正式版**。Rust 原生守护负责调度/调参/遥测，Shell 负责围栏/Joyose/刷新率联动（围栏默认关闭、由用户在 App 中自行选择开启），配置契约 81 项。
 Magisk / KernelSU / APatch 通用，全参数可一键还原。
 
 刷入即用、无需任何设置——模块会**自动识别你在干什么**（日常 / 游戏 / 息屏 / 夜间 / 低电量 / 过热 / 充电），实时在「均衡 / 省电 / 性能」三档间切换，**日常省电常驻、负载升均衡、游戏满血、过热自动降温**，全参数可还原，开机失败自动回滚，临时 Root 也安心。
@@ -86,7 +86,7 @@ Magisk / KernelSU / APatch 通用，全参数可一键还原。
 
 ---
 
-## 下载（v3.0.0 正式版）
+## 下载（v3.0.1 正式版）
 
 - **调度模块**：[HyperServo-module.zip](https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-module.zip) —— 直链下载，永远指向最新版
 - **管理器 App**：[HyperServo-Manager-app.apk](https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-Manager-app.apk) —— 直链下载，Android 8.0+
@@ -106,7 +106,13 @@ Magisk / KernelSU / APatch 通用，全参数可一键还原。
 
 ## 更新日志
 
-### v3.0.0（正式版，当前版本）—— Rust 守护 · 全改名 · 通用化 · 配套 App v3.0.0
+### v3.0.1（正式版，当前版本）—— GPU 限频兼容增强 · 芯片与机型库扩充 · 配套 App v3.0.1
+- **GPU 限频加固**：devfreq 频率节点自动识别 Hz / kHz / MHz 单位，优先使用 `/sys/class/devfreq/gpufreq`，写入前校验可写性。
+- **SoC 识别扩充**：新增玄戒 O1 ASIC 变体、玄戒 O2 / O3，以及多款天玑 / 骁龙中端 SoC 映射，修正玄戒缓存名误判。
+- **App v3.0.1**：大幅扩充小米 / REDMI / POCO 机型代号与型号映射（versionCode 59），推荐模块版本同步至 v3.0.1。
+- **平滑升级**：从 v3.0.0 覆盖刷入模块、覆盖安装 App 即可保留配置。
+
+### v3.0.0（正式版）—— Rust 守护 · 全改名 · 通用化 · 配套 App v3.0.0
 - **Rust 守护**：调度/调参/遥测迁入 Rust 原生守护，保存热重载不重启，看门狗区分崩溃与主动停用；围栏/Joyose/刷新率联动仍由 Shell 负责。
 - **通用化**：Xiaomi / Redmi / POCO 通用，天玑/骁龙双平台，适配 HyperOS（含 HyperOS 4），不支持功能自动置灰、缺失节点让位，冲突模块检测。
 - **省电默认**：日常省电常驻、负载升高自动升均衡，均衡 GPU 上限 70%。

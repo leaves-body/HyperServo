@@ -22,7 +22,7 @@
     <a href="https://github.com/leaves-body/HyperServo/issues"><img alt="issues" src="https://img.shields.io/github/issues/leaves-body/HyperServo?label=issues&color=2f3640&labelColor=555" /></a>
     <img alt="android" src="https://img.shields.io/badge/Android-14%2B-3ddc84?labelColor=555" />
     <img alt="root" src="https://img.shields.io/badge/Magisk%20KernelSU%20APatch-8b5cf6?labelColor=555" />
-    <img alt="version" src="https://img.shields.io/badge/version-v3.0.0-3277f6?labelColor=555" />
+    <img alt="version" src="https://img.shields.io/badge/version-v3.0.1-3277f6?labelColor=555" />
   </p>
 </div>
 
@@ -33,7 +33,7 @@
 **HyperServo** is a universal scene-aware tuning module for
 **Xiaomi / Redmi / POCO** devices (Dimensity / Snapdragon, HyperOS incl.
 HyperOS 4). Module id `hyperservo`, companion app `com.hyperservo.app`,
-currently **v3.0.0 (stable)**. A native Rust daemon handles scheduling/tuning/
+currently **v3.0.1 (stable)**. A native Rust daemon handles scheduling/tuning/
 telemetry; Shell handles fence/Joyose/refresh linkage (the display fence is
 off by default and opt-in from the app). 81 config keys. Works with Magisk / KernelSU / APatch. Every parameter it touches
 can be fully restored.
@@ -78,7 +78,7 @@ with temporary root.
    supported in three node formats); `restore` only undoes HyperServo's own
    changes and never touches stock settings.
 
-## Download (v3.0.0 stable)
+## Download (v3.0.1 stable)
 
 - **Module**: [HyperServo-module.zip](https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-module.zip) — direct link, always points to the latest release
 - **Manager app**: [HyperServo-Manager-app.apk](https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-Manager-app.apk) — direct link, Android 8.0+
@@ -108,7 +108,12 @@ with temporary root.
 
 ## Changelog
 
-### v3.0.0 (stable, current) — Rust daemon · full rename · universal · companion app v3.0.0
+### v3.0.1 (stable, current) — GPU freq compat · wider SoC/device catalog · companion app v3.0.1
+- **GPU devfreq hardening**: auto-detect Hz / kHz / MHz units, prefer `/sys/class/devfreq/gpufreq`, verify node writability.
+- **SoC catalog expansion**: XRING O1 ASIC variants, XRING O2/O3 and additional Dimensity / Snapdragon models.
+- **App v3.0.1**: expanded Xiaomi / REDMI / POCO codename & model catalog (versionCode 59); recommended module version synced to v3.0.1.
+
+### v3.0.0 (stable) — Rust daemon · full rename · universal · companion app v3.0.0
 - **Rust daemon**: scheduling/tuning/telemetry moved into a native Rust daemon;
   config saves hot-reload without restart; the watchdog distinguishes crashes
   from intentional stops. Fence/Joyose/refresh linkage stays in Shell.

@@ -159,13 +159,18 @@ fn cap_policy(
 
     // Strict OEM thermal yield: never raise above an OEM-lowered cap that we do not own.
     if cur > 0 && cur < target && mine != Some(cur) {
-        ctx.warn_always(&format!(
-            "CPU 让位: {} 当前 {}MHz 非我方记录({})且低于目标 {}MHz，保持原厂限制",
-            pol.name,
-            cur / 1000,
-            mine.map(|v| v.to_string()).unwrap_or_else(|| "无".into()),
-            target / 1000
-        ));
+        let is_xres = sysfs::read_trim(pol.path.join("scaling_governor"))
+            .map(|g| g.eq_ignore_ascii_case("xres"))
+            .unwrap_or(false);
+        if !is_xres {
+            ctx.warn_always(&format!(
+                "CPU 让位: {} 当前 {}MHz 非我方记录({})且低于目标 {}MHz，保持原厂限制",
+                pol.name,
+                cur / 1000,
+                mine.map(|v| v.to_string()).unwrap_or_else(|| "无".into()),
+                target / 1000
+            ));
+        }
         return CapResult::Yielded;
     }
 
@@ -207,10 +212,15 @@ fn release_policy_cap(ctx: &GuardContext, pol: &CpuPolicy, allow_stale_unlock: b
     if let Some(mval) = mine {
         match cur {
             Some(cval) if cval < mval => {
-                ctx.warn_always(&format!(
-                    "放宽让位: {} 当前({})低于我方记录({})，原厂温控限制优先",
-                    pol.name, cval, mval
-                ));
+                let is_xres = sysfs::read_trim(pol.path.join("scaling_governor"))
+                    .map(|g| g.eq_ignore_ascii_case("xres"))
+                    .unwrap_or(false);
+                if !is_xres {
+                    ctx.warn_always(&format!(
+                        "放宽让位: {} 当前({})低于我方记录({})，原厂温控限制优先",
+                        pol.name, cval, mval
+                    ));
+                }
                 ctx.mine_del(&mkey);
                 ctx.mine_del(&fkey);
                 return true;
@@ -579,7 +589,9 @@ fn gpu_read_cap_mhz() -> Option<u64> {
     acc(sysfs::read_u64("/sys/module/ged/parameters/gpu_cust_upbound_freq"));
     acc(sysfs::read_u64("/proc/gpufreqv2/fix_target_freq"));
     acc(sysfs::read_u64("/proc/gpufreq/gpufreq_opp_freq"));
-    if let Ok(rd) = fs::read_dir("/sys/class/devfreq") {
+    if Path::new("/sys/class/devfreq/gpufreq/max_freq").exists() {
+        acc(sysfs::read_u64("/sys/class/devfreq/gpufreq/max_freq"));
+    } else if let Ok(rd) = fs::read_dir("/sys/class/devfreq") {
         for entry in rd.flatten() {
             let d = entry.path();
             let dname = entry.file_name().to_string_lossy().to_ascii_lowercase();
@@ -592,7 +604,7 @@ fn gpu_read_cap_mhz() -> Option<u64> {
                 || hay.contains("kgsl")
                 || hay.contains("adreno")
                 || hay.contains("immortalis")
-                || hay.contains("xring")
+                || hay.contains("panthor") || hay.contains("xring")
             {
                 acc(sysfs::read_u64(d.join("max_freq")));
             }
@@ -613,9 +625,48 @@ fn gpu_opp_top_mhz() -> Option<u64> {
             return top;
         }
     }
+    if let Some(line) = sysfs::read_trim("/sys/class/devfreq/gpufreq/available_frequencies") {
+        let top = line
+            .split_whitespace()
+            .filter_map(|t| t.parse::<u64>().ok())
+            .filter_map(gpu_norm_mhz)
+            .max();
+        if top.is_some() {
+            return top;
+        }
+    }
+    if let Ok(rd) = fs::read_dir("/sys/class/devfreq") {
+        for entry in rd.flatten() {
+            let d = entry.path();
+            let dname = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            let n = sysfs::read_trim(d.join("name"))
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            let hay = format!("{} {}", dname, n);
+            if hay.contains("gpu")
+                || hay.contains("mali")
+                || hay.contains("kgsl")
+                || hay.contains("adreno")
+                || hay.contains("immortalis")
+                || hay.contains("panthor") || hay.contains("xring")
+            {
+                if let Some(line) = sysfs::read_trim(d.join("available_frequencies")) {
+                    let top = line
+                        .split_whitespace()
+                        .filter_map(|t| t.parse::<u64>().ok())
+                        .filter_map(gpu_norm_mhz)
+                        .max();
+                    if top.is_some() {
+                        return top;
+                    }
+                }
+            }
+        }
+    }
     for f in [
         "/proc/gpufreqv2/gpu_avail_opp_table",
         "/proc/gpufreqv2/gpu_working_opp_table",
+        "/proc/gpufreq/gpufreq_opp_dump",
     ] {
         if let Ok(text) = fs::read_to_string(f) {
             let mut max_m = 0u64;
@@ -704,6 +755,16 @@ fn apply_gpu_profile(ctx: &GuardContext, cfg: &Config, p: Profile, allow_stale_u
 
     let gpush = ctx.modroot.join("bin").join("gpu.sh");
     if gpush.exists() {
+        let fail_flag = ctx.rundir.join("gpu.fail_ts");
+        let now_s = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if let Some(last_fail) = sysfs::read_u64(&fail_flag) {
+            if now_s >= last_fail && now_s - last_fail < 300 {
+                return true;
+            }
+        }
         let ok = Command::new("sh")
             .arg(&gpush)
             .arg("apply")
@@ -713,7 +774,15 @@ fn apply_gpu_profile(ctx: &GuardContext, cfg: &Config, p: Profile, allow_stale_u
             .map(|s| s.success())
             .unwrap_or(false);
         if !ok {
-            ctx.warn_always(&format!("GPU 调频脚本 apply {} 执行失败", p.as_str()));
+            let _ = fs::write(&fail_flag, format!("{}
+", now_s));
+            ctx.warn_always(&format!(
+                "GPU 调频脚本 apply {} 执行失败（节点可能只读或受内核保护，已静默退避 5 分钟）",
+                p.as_str()
+            ));
+            return true;
+        } else {
+            let _ = fs::remove_file(&fail_flag);
         }
         return ok;
     }

@@ -121,6 +121,15 @@ fn read_gpu_cur_mhz() -> u64 {
             hz
         };
     }
+    if let Some(hz) = sysfs::read_u64("/sys/class/devfreq/gpufreq/cur_freq") {
+        return if hz > 10_000_000 {
+            hz / 1_000_000
+        } else if hz > 10_000 {
+            hz / 1_000
+        } else {
+            hz
+        };
+    }
     if let Ok(rd) = fs::read_dir("/sys/class/devfreq") {
         for entry in rd.flatten() {
             let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
@@ -129,7 +138,7 @@ fn read_gpu_cur_mhz() -> u64 {
                 || name.contains("kgsl")
                 || name.contains("adreno")
                 || name.contains("immortalis")
-                || name.contains("xring")
+                || name.contains("panthor") || name.contains("xring")
             {
                 if let Some(hz) = sysfs::read_u64(entry.path().join("cur_freq")) {
                     return if hz > 10_000_000 {
@@ -139,6 +148,19 @@ fn read_gpu_cur_mhz() -> u64 {
                     } else {
                         hz
                     };
+                }
+            }
+        }
+    }
+    if let Ok(text) = fs::read_to_string("/proc/gpufreq/gpufreq_var_dump") {
+        for line in text.lines() {
+            if line.contains("g_cur_opp_freq") {
+                if let Some(v) = line
+                    .split(|c: char| !c.is_ascii_digit())
+                    .filter_map(|s| s.parse::<u64>().ok())
+                    .find(|&n| n >= 100)
+                {
+                    return if v > 10_000 { v / 1000 } else { v };
                 }
             }
         }
@@ -378,21 +400,97 @@ fn read_hw_info(ctx: &GuardContext, is_k70u: bool) -> (String, String) {
         }
     };
     let up = soc_raw.to_ascii_uppercase();
-    let (soc_name, gpu_name) = if up.contains("MT6989") {
-        (
-            if is_k70u { "天玑 9300+" } else { "天玑 9300" }.to_string(),
-            "Mali-G720".to_string(),
-        )
-    } else if up.contains("MT6991") {
-        ("天玑 9400".into(), "Immortalis-G925".into())
-    } else if up.contains("SM8750") || up.contains("SUN") {
+    let dev_code = read_prop("ro.product.device").to_ascii_lowercase();
+    let (soc_name, gpu_name): (String, String) = if up.contains("SM8975") {
+        ("骁龙 8 Elite Gen 6 Pro".into(), "Adreno GPU".into())
+    } else if up.contains("SM8950") {
+        ("骁龙 8 Elite Gen 6".into(), "Adreno GPU".into())
+    } else if up.contains("SM8850") || up.contains("CANOE") {
+        ("骁龙 8 Elite Gen 5".into(), "Adreno 840".into())
+    } else if up.contains("SM8750") || up == "SUN" {
         ("骁龙 8 至尊版".into(), "Adreno 830".into())
+    } else if up.contains("SM8735") {
+        ("骁龙 8s Gen 4".into(), "Adreno 825".into())
     } else if up.contains("SM8650") || up.contains("PINEAPPLE") {
         ("骁龙 8 Gen 3".into(), "Adreno 750".into())
+    } else if up.contains("SM8635") || up.contains("CLIFFS") {
+        ("骁龙 8s Gen 3".into(), "Adreno 735".into())
     } else if up.contains("SM8550") || up.contains("KALAMA") {
         ("骁龙 8 Gen 2".into(), "Adreno 740".into())
-    } else if up.contains("XRING") {
+    } else if up.contains("SM8475") || up.contains("CAPE") {
+        ("骁龙 8+ Gen 1".into(), "Adreno 730".into())
+    } else if up.contains("SM8450") || up.contains("TARO") {
+        ("骁龙 8 Gen 1".into(), "Adreno 730".into())
+    } else if up.contains("SM8350") || up.contains("LAHAINA") {
+        ("骁龙 888".into(), "Adreno 660".into())
+    } else if up.contains("SM8250") || up.contains("KONA") {
+        ("骁龙 870 / 865".into(), "Adreno 650".into())
+    } else if up.contains("SM7675") {
+        ("骁龙 7+ Gen 3".into(), "Adreno 732".into())
+    } else if up.contains("SM7475") {
+        ("骁龙 7+ Gen 2".into(), "Adreno 725".into())
+    } else if up.contains("SM7550") || up.contains("CROW") {
+        ("骁龙 7 Gen 3".into(), "Adreno 720".into())
+    } else if up.contains("SM7635") || up.contains("VOLCANO") {
+        ("骁龙 7s Gen 3".into(), "Adreno 710".into())
+    } else if up.contains("SM7435") || up.contains("PARROT") {
+        ("骁龙 7s Gen 2".into(), "Adreno 710".into())
+    } else if up.contains("SM7325") {
+        ("骁龙 778G".into(), "Adreno 642L".into())
+    } else if up.contains("SM6450") {
+        ("骁龙 6 Gen 1".into(), "Adreno 710".into())
+    } else if up.contains("SM6375") {
+        ("骁龙 695".into(), "Adreno 619".into())
+    } else if up.contains("SM6225") {
+        ("骁龙 685 / 680".into(), "Adreno 610".into())
+    } else if up.contains("SM4450") {
+        ("骁龙 4 Gen 2".into(), "Adreno 613".into())
+    } else if up.contains("XRING") && up.contains("O3") {
+        ("玄戒 O3".into(), "Immortalis GPU".into())
+    } else if up.contains("XRING") && up.contains("O2") {
+        ("玄戒 O2".into(), "Immortalis GPU".into())
+    } else if up.contains("XRING") || up.contains("O1_ASIC") || up == "O1" || dev_code == "dijun" || dev_code == "jinghu" {
         ("玄戒 O1".into(), "Immortalis-G925".into())
+    } else if up.contains("MT6993") {
+        ("天玑 9500".into(), "Mali GPU".into())
+    } else if up.contains("MT6991") {
+        (
+            if matches!(dev_code.as_str(), "dali" | "turner" | "yili") { "天玑 9400+" } else { "天玑 9400" }.into(),
+            "Immortalis-G925".into(),
+        )
+    } else if up.contains("MT6989") {
+        (
+            if is_k70u || dev_code == "rothko" { "天玑 9300+" } else { "天玑 9300" }.into(),
+            "Mali-G720".into(),
+        )
+    } else if up.contains("MT6985") {
+        ("天玑 9200+".into(), "Immortalis-G715".into())
+    } else if up.contains("MT6983") {
+        ("天玑 9000".into(), "Mali-G710".into())
+    } else if up.contains("MT6899") {
+        ("天玑 8400-Ultra".into(), "Mali-G720".into())
+    } else if up.contains("MT6897") {
+        ("天玑 8300-Ultra".into(), "Mali-G615".into())
+    } else if up.contains("MT6896") {
+        ("天玑 8200-Ultra".into(), "Mali-G610".into())
+    } else if up.contains("MT6895") {
+        ("天玑 8100".into(), "Mali-G610".into())
+    } else if up.contains("MT6893") {
+        ("天玑 1200".into(), "Mali-G77".into())
+    } else if up.contains("MT6886") {
+        ("天玑 7200-Ultra".into(), "Mali-G610".into())
+    } else if up.contains("MT6878") {
+        ("天玑 7300-Ultra".into(), "Mali-G615".into())
+    } else if up.contains("MT6877") {
+        ("天玑 1080".into(), "Mali-G68".into())
+    } else if up.contains("MT6855") {
+        ("天玑 7025-Ultra".into(), "IMG BXM".into())
+    } else if up.contains("MT6835") {
+        ("天玑 6300 / 6100+".into(), "Mali-G57".into())
+    } else if up.contains("MT6833") {
+        ("天玑 6080 / 810".into(), "Mali-G57".into())
+    } else if up.contains("MT6789") {
+        ("Helio G99-Ultra".into(), "Mali-G57".into())
     } else {
         let mdl = sysfs::read_trim("/sys/class/kgsl/kgsl-3d0/gpu_model").unwrap_or_else(|| {
             if Path::new("/proc/gpufreqv2").is_dir() {
