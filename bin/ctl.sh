@@ -1677,7 +1677,7 @@ do_telemetry() {
   fi
   printf '{'
   _mv=$(sed -n 's/^version=v\{0,1\}//p' "$HYPERSERVO_ROOT/module.prop" 2>/dev/null | head -n 1)
-  [ -z "$_mv" ] && _mv=3.0.1
+  [ -z "$_mv" ] && _mv=3.0.2
   printf '"version":"%s",' "$(json_esc "$_mv")"
   printf '"api_version":%s,' "${HYPERSERVO_API_VERSION:-2}"
   _dev_name=$(read_device_field DEVICE_NAME)
@@ -1969,7 +1969,7 @@ do_status() {
   esac
   printf '==========================================\n'
   _mv=$(sed -n 's/^version=v\{0,1\}//p' "$HYPERSERVO_ROOT/module.prop" 2>/dev/null | head -n 1)
-  [ -z "$_mv" ] && _mv=3.0.1
+  [ -z "$_mv" ] && _mv=3.0.2
   printf ' HyperServo  v%s\n' "$_mv"
   printf '==========================================\n'
   printf ' 机型      : %s\n' "$dev"
@@ -2738,7 +2738,7 @@ EOF_PS_DL
     ;;
 
   *)
-    printf 'HyperServo v3.0.1\n'
+    printf 'HyperServo v3.0.2\n'
     printf '用法: ctl.sh <command>\n'
     printf '  status              查看完整状态\n'
     printf '  telemetry           输出 JSON 实时遥测\n'

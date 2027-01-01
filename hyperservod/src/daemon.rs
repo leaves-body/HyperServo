@@ -151,6 +151,216 @@ fn is_in_night_window(cfg: &Config, hhmm: u32) -> bool {
 }
 
 /// Run the native Rust scene daemon until disabled or `SCENE_ENABLE=0`.
+/// Bounded retry & reconciliation tracker that distinguishes all 4 `ApplyOutcome` states:
+/// - `FullSuccess` / `YieldedToOem`: settled, no retry (OEM thermal yield is intentional).
+/// - `PartialSuccess`: records `last_applied` (core profile active) while scheduling up to 3
+///   bounded reconciliation retries (`1 -> 3 -> 8` ticks) so transient auxiliary failures recover.
+/// - `Failed`: preserves previous `last_applied` and retries with `0 -> 1 -> 4` tick backoff.
+#[derive(Debug, Default)]
+pub(crate) struct ApplyRetryTracker {
+    pub last_applied: Option<Profile>,
+    pub last_outcome: Option<apply::ApplyOutcome>,
+    pub retry_target: Option<Profile>,
+    pub fail_streak: u8,
+    pub backoff_ticks: u32,
+    pub reconciling_partial: bool,
+}
+
+impl ApplyRetryTracker {
+    const MAX_PARTIAL_RETRIES: u8 = 3;
+
+    pub fn should_apply(
+        &mut self,
+        target: Profile,
+        force_reapply: bool,
+        is_periodic_reapply: bool,
+    ) -> bool {
+        // A forced reload supersedes any old retry schedule. Periodic refreshes
+        // must not bypass an active retry's backoff.
+        if force_reapply {
+            self.backoff_ticks = 0;
+            self.retry_target = None;
+            self.fail_streak = 0;
+            self.reconciling_partial = false;
+            return true;
+        }
+        if self.retry_target == Some(target) {
+            if self.backoff_ticks > 0 {
+                self.backoff_ticks -= 1;
+                return false;
+            }
+            return true;
+        }
+        // A different target must never inherit the previous target's retry.
+        if self.retry_target.is_some() {
+            self.retry_target = None;
+            self.fail_streak = 0;
+            self.backoff_ticks = 0;
+            self.reconciling_partial = false;
+        }
+        self.last_applied != Some(target) || is_periodic_reapply
+    }
+
+    /// Returns `(target_changed_from_prev_applied, fail_streak, next_backoff_ticks)`.
+    pub fn record_outcome(
+        &mut self,
+        target: Profile,
+        outcome: apply::ApplyOutcome,
+    ) -> (bool, u8, u32) {
+        self.last_outcome = Some(outcome);
+        match outcome {
+            apply::ApplyOutcome::FullSuccess | apply::ApplyOutcome::YieldedToOem => {
+                let changed = self.last_applied != Some(target);
+                self.last_applied = Some(target);
+                self.reconciling_partial = false;
+                self.retry_target = None;
+                self.fail_streak = 0;
+                self.backoff_ticks = 0;
+                (changed, 0, 0)
+            }
+            apply::ApplyOutcome::PartialSuccess => {
+                self.reconciling_partial = true;
+                let changed = self.last_applied != Some(target);
+                self.last_applied = Some(target);
+                if self.retry_target == Some(target) {
+                    self.fail_streak = self.fail_streak.saturating_add(1);
+                } else {
+                    self.retry_target = Some(target);
+                    self.fail_streak = 1;
+                }
+                if self.fail_streak <= Self::MAX_PARTIAL_RETRIES {
+                    self.backoff_ticks = match self.fail_streak {
+                        1 => 1,
+                        2 => 3,
+                        _ => 8,
+                    };
+                } else {
+                    // Exhausted bounded partial retries; stop until periodic reapply / reload / target change
+                    self.retry_target = None;
+                    self.reconciling_partial = false;
+                    self.backoff_ticks = 0;
+                }
+                (changed, self.fail_streak, self.backoff_ticks)
+            }
+            apply::ApplyOutcome::Failed => {
+                if self.retry_target == Some(target) {
+                    self.fail_streak = self.fail_streak.saturating_add(1);
+                } else {
+                    self.retry_target = Some(target);
+                    self.fail_streak = 1;
+                }
+                // A failed reconciliation is still pending even when the last
+                // applied profile already equals the target. Bound the entire
+                // partial-success chain, including subsequent hard failures.
+                if self.reconciling_partial && self.fail_streak > Self::MAX_PARTIAL_RETRIES {
+                    self.retry_target = None;
+                    self.reconciling_partial = false;
+                    self.backoff_ticks = 0;
+                    return (false, self.fail_streak, 0);
+                }
+                self.backoff_ticks = match self.fail_streak {
+                    0 | 1 => 0,
+                    2 => 1,
+                    _ => 4,
+                };
+                (false, self.fail_streak, self.backoff_ticks)
+            }
+        }
+    }
+}
+
+/// Execution outcome of `ctl.sh link`, separating missing script from success and runtime failure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ShellLinkExec {
+    Ok,
+    MissingScript(String),
+    Failed(String),
+}
+
+/// Bounded cooldown tracker for `ctl.sh link` Shell linkage.
+/// - Never drops `pending` or falsifies `last_applied_hz` on repeated failure.
+/// - Always validates `pending` against current `(profile, hz)` before retrying: if the target
+///   changed while waiting in cooldown, discards the stale task and regenerates for current state.
+#[derive(Debug, Default)]
+pub(crate) struct ShellLinkTracker {
+    pub last_applied_hz: Option<u32>,
+    pub last_observed_hz: Option<u32>,
+    pub pending: Option<(Profile, Option<u32>)>,
+    pub fail_streak: u8,
+    pub cooldown_ticks: u32,
+    pub missing_script_logged: bool,
+}
+
+impl ShellLinkTracker {
+    /// Observe current desired app Hz; returns `true` only when the desired Hz transitioned.
+    pub fn observe_hz(&mut self, cur_hz: Option<u32>, force_reset: bool) -> bool {
+        let transitioned = cur_hz != self.last_observed_hz;
+        if transitioned || force_reset {
+            self.last_observed_hz = cur_hz;
+            self.fail_streak = 0;
+            self.cooldown_ticks = 0;
+        }
+        transitioned
+    }
+
+    /// Check whether a pending retry should execute now for `(cur_prof, cur_hz)`.
+    /// If the stored pending task is stale (different profile or Hz), drops the stale task
+    /// and immediately regenerates a fresh linkage request for `(cur_prof, cur_hz)`.
+    pub fn resolve_pending_retry(
+        &mut self,
+        cur_prof: Profile,
+        cur_hz: Option<u32>,
+    ) -> Option<(Profile, Option<u32>)> {
+        let (pend_prof, pend_hz) = self.pending?;
+        if (pend_prof, pend_hz) != (cur_prof, cur_hz) {
+            self.pending = Some((cur_prof, cur_hz));
+            self.fail_streak = 0;
+            self.cooldown_ticks = 0;
+            return Some((cur_prof, cur_hz));
+        }
+        if self.cooldown_ticks > 0 {
+            self.cooldown_ticks -= 1;
+            return None;
+        }
+        Some((cur_prof, cur_hz))
+    }
+
+    pub fn record_exec(
+        &mut self,
+        prof: Profile,
+        hz: Option<u32>,
+        res: &ShellLinkExec,
+    ) -> (u8, u32) {
+        match res {
+            ShellLinkExec::Ok => {
+                self.last_applied_hz = hz;
+                self.pending = None;
+                self.fail_streak = 0;
+                self.cooldown_ticks = 0;
+                self.missing_script_logged = false;
+                (0, 0)
+            }
+            ShellLinkExec::MissingScript(_) => {
+                // Keep pending & do not falsify last_applied_hz; use longer cooldown (12 ticks)
+                self.pending = Some((prof, hz));
+                self.fail_streak = self.fail_streak.saturating_add(1);
+                self.cooldown_ticks = 12;
+                (self.fail_streak, self.cooldown_ticks)
+            }
+            ShellLinkExec::Failed(_) => {
+                self.pending = Some((prof, hz));
+                self.fail_streak = self.fail_streak.saturating_add(1);
+                self.cooldown_ticks = match self.fail_streak {
+                    0 | 1 => 0,
+                    2 => 1,
+                    _ => 6,
+                };
+                (self.fail_streak, self.cooldown_ticks)
+            }
+        }
+    }
+}
+
 pub fn run_daemon(mut ctx: GuardContext) -> i32 {
     if ctx.module_disabled() {
         return 0;
@@ -192,8 +402,8 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
     let _ = cpu_sampler.sample();
 
     let mut power = PowerController::default();
-    let mut last_applied: Option<Profile> = None;
-    let mut last_app_hz: Option<u32> = None;
+    let mut apply_tracker = ApplyRetryTracker::default();
+    let mut shell_link = ShellLinkTracker::default();
     let mut ticks_since_apply: u32 = 0;
     let mut screen_off_since: Option<u64> = None;
     let mut was_screen_on: bool = sensor::read_screen_on();
@@ -366,82 +576,172 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
                 None => (None, None),
             }
         };
-        let app_hz_changed = cur_app_hz != last_app_hz;
+        let app_hz_transition = shell_link.observe_hz(cur_app_hz, force_reapply);
         let is_periodic_reapply = ticks_since_apply >= cfg.reapply_ticks.max(1);
-        let need_apply = force_reapply
-            || last_applied != Some(decision.target)
-            || is_periodic_reapply;
+        let need_apply = apply_tracker.should_apply(
+            decision.target,
+            force_reapply,
+            is_periodic_reapply,
+        );
 
-        let mut linked_this_tick = false;
-        let run_shell_link = |prof: Profile, hz: Option<u32>| {
+        let mut link_attempted_this_tick = false;
+        let run_shell_link = |prof: Profile, hz: Option<u32>| -> ShellLinkExec {
             let ctl = ctx.modroot.join("bin").join("ctl.sh");
-            if ctl.exists() {
-                let mut cmd = Command::new("sh");
-                cmd.arg(&ctl).arg("link").arg(prof.as_str());
-                if let Some(h) = hz {
-                    cmd.arg(h.to_string());
-                }
-                let _ = cmd.env("HYPERSERVO_ROOT", &ctx.modroot).status();
+            if !ctl.exists() {
+                return ShellLinkExec::MissingScript(ctl.to_string_lossy().into_owned());
+            }
+            let mut cmd = Command::new("sh");
+            cmd.arg(&ctl).arg("link").arg(prof.as_str());
+            if let Some(h) = hz {
+                cmd.arg(h.to_string());
+            }
+            match cmd.env("HYPERSERVO_ROOT", &ctx.modroot).status() {
+                Ok(st) if st.success() => ShellLinkExec::Ok,
+                Ok(st) => ShellLinkExec::Failed(format!("exit={}", st.code().unwrap_or(-1))),
+                Err(e) => ShellLinkExec::Failed(format!("spawn={}", e)),
             }
         };
 
+        let handle_shell_link_exec =
+            |tracker: &mut ShellLinkTracker, prof: Profile, hz: Option<u32>, res: ShellLinkExec| -> bool {
+                let (streak, cd) = tracker.record_exec(prof, hz, &res);
+                match res {
+                    ShellLinkExec::Ok => true,
+                    ShellLinkExec::MissingScript(path) => {
+                        if !tracker.missing_script_logged {
+                            tracker.missing_script_logged = true;
+                            ctx.log_module(
+                                "guard",
+                                &format!(
+                                    "Shell 联动脚本缺失（{}），模块可能安装不完整，联动未执行",
+                                    path
+                                ),
+                            );
+                        }
+                        false
+                    }
+                    ShellLinkExec::Failed(reason) => {
+                        ctx.log_module(
+                            "guard",
+                            &format!(
+                                "Shell 联动 ctl.sh link {} 失败 ({}, streak={}, 退避 {} 轮后重试)",
+                                prof.as_str(),
+                                reason,
+                                streak,
+                                cd
+                            ),
+                        );
+                        false
+                    }
+                }
+            };
+
         if need_apply {
-            let prev_applied = last_applied;
-            let changed = prev_applied != Some(decision.target);
+            // A periodic attempt starts a new interval even if it fails; pending
+            // retries retain their own backoff and must not be forced every tick.
+            if is_periodic_reapply {
+                ticks_since_apply = 0;
+            }
+            let prev_applied = apply_tracker.last_applied;
             let safe_thermal = t_valid
                 && t_cpu < cfg.thermal_guard_c
                 && (t_batt <= 0 || t_batt < cfg.game_batt_sustain_c);
-            apply::apply_profile_with_thermal(&ctx, &cfg, decision.target, is_k70u, safe_thermal);
-            last_applied = Some(decision.target);
-            ticks_since_apply = 0;
-
-            if changed {
-                ctx.log_scene(&format!(
-                    "{} ({}) scr={} bat={}% chg={} t={}C bt={}C cpu={}% gpu={}% fg={}",
-                    decision.target.as_str(),
-                    decision.reason,
-                    if screen_on { "on" } else { "off" },
-                    battery_pct,
-                    if plugged { 1 } else { 0 },
-                    t_cpu,
-                    t_batt,
-                    cpu_util,
-                    gpu_load,
-                    if snap.fg_pkg.is_empty() {
-                        "none"
-                    } else {
-                        &snap.fg_pkg
-                    }
-                ));
-            }
-            // 热路径收口：纯日常 powersave <-> balanced 切换且未开启全局刷新率联动时，
-            // 跳过 ctl.sh link Shell fork，将日常切档延迟保持在 ~10ms 级；
-            // P2: 游戏/稳帧态周期 reapply 时同步触发 link 重申刷新率围栏（对抗 PowerKeeper 暗切 60Hz）
-            let in_game_profile = matches!(
+            let outcome = apply::apply_profile_with_thermal_outcome(
+                &ctx,
+                &cfg,
                 decision.target,
-                Profile::Performance | Profile::GameSustain
+                is_k70u,
+                safe_thermal,
             );
-            let involves_game_or_deep = matches!(
-                prev_applied,
-                Some(Profile::Performance | Profile::GameSustain | Profile::DeepSleep)
-            ) || in_game_profile
-                || decision.target == Profile::DeepSleep;
-            let need_shell_link = force_reapply
-                || (changed && (involves_game_or_deep || cfg.refresh_enable))
-                || (is_periodic_reapply && in_game_profile)
-                || app_hz_changed;
-            if need_shell_link {
-                run_shell_link(decision.target, cur_app_hz);
-                linked_this_tick = true;
+            let (changed, fail_streak, next_backoff) =
+                apply_tracker.record_outcome(decision.target, outcome);
+            if outcome.is_effective() {
+                if outcome.is_settled() {
+                    ticks_since_apply = 0;
+                } else {
+                    ticks_since_apply = ticks_since_apply.saturating_add(1);
+                    if next_backoff > 0 {
+                        ctx.log_module(
+                            "guard",
+                            &format!(
+                                "档位 {} 部分生效 [partial_success]（第 {} 次对账，{} 轮后自动复查）",
+                                decision.target.as_str(),
+                                fail_streak,
+                                next_backoff
+                            ),
+                        );
+                    }
+                }
+                if changed {
+                    shell_link.fail_streak = 0;
+                    shell_link.cooldown_ticks = 0;
+                    ctx.log_scene(&format!(
+                        "{} ({}) [{}] scr={} bat={}% chg={} t={}C bt={}C cpu={}% gpu={}% fg={}",
+                        decision.target.as_str(),
+                        decision.reason,
+                        outcome.as_str(),
+                        if screen_on { "on" } else { "off" },
+                        battery_pct,
+                        if plugged { 1 } else { 0 },
+                        t_cpu,
+                        t_batt,
+                        cpu_util,
+                        gpu_load,
+                        if snap.fg_pkg.is_empty() {
+                            "none"
+                        } else {
+                            &snap.fg_pkg
+                        }
+                    ));
+                }
+                // 热路径收口：纯日常 powersave <-> balanced 切换且未开启全局刷新率联动时，
+                // 跳过 ctl.sh link Shell fork，将日常切档延迟保持在 ~10ms 级；
+                // P2: 游戏/稳帧态周期 reapply 时同步触发 link 重申刷新率围栏（对抗 PowerKeeper 暗切 60Hz）
+                let in_game_profile = matches!(
+                    decision.target,
+                    Profile::Performance | Profile::GameSustain
+                );
+                let involves_game_or_deep = matches!(
+                    prev_applied,
+                    Some(Profile::Performance | Profile::GameSustain | Profile::DeepSleep)
+                ) || in_game_profile
+                    || decision.target == Profile::DeepSleep;
+                let need_shell_link = force_reapply
+                    || (changed && (involves_game_or_deep || cfg.refresh_enable))
+                    || (is_periodic_reapply && in_game_profile)
+                    || app_hz_transition;
+                if need_shell_link {
+                    let res = run_shell_link(decision.target, cur_app_hz);
+                    link_attempted_this_tick = true;
+                    handle_shell_link_exec(&mut shell_link, decision.target, cur_app_hz, res);
+                }
+            } else {
+                ticks_since_apply = ticks_since_apply.saturating_add(1);
+                ctx.log_module(
+                    "guard",
+                    &format!(
+                        "档位 {} 应用失败 [{}]（保留上次已生效状态 {:?}，streak={}，退避 {} 轮后重试）",
+                        decision.target.as_str(),
+                        outcome.as_str(),
+                        apply_tracker.last_applied.map(|p| p.as_str()),
+                        fail_streak,
+                        next_backoff
+                    ),
+                );
             }
         } else {
             ticks_since_apply = ticks_since_apply.saturating_add(1);
         }
 
-        if app_hz_changed {
-            last_app_hz = cur_app_hz;
-            if !linked_this_tick {
-                run_shell_link(decision.target, cur_app_hz);
+        if !link_attempted_this_tick {
+            let link_req = if app_hz_transition {
+                Some((decision.target, cur_app_hz))
+            } else {
+                shell_link.resolve_pending_retry(decision.target, cur_app_hz)
+            };
+            if let Some((link_prof, link_hz)) = link_req {
+                let res = run_shell_link(link_prof, link_hz);
+                handle_shell_link_exec(&mut shell_link, link_prof, link_hz, res);
             }
         }
         let is_game = decision.is_game();
@@ -469,9 +769,10 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
             cfg.hard_thermal_c
         };
 
+        let effective_profile = apply_tracker.last_applied.unwrap_or(decision.target);
         write_scene_state(
             &ctx,
-            decision.target,
+            effective_profile,
             &snap,
             fgsrc,
             fg_rule,
@@ -494,6 +795,9 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
 
         if screen_on {
             // P1 #7 + 热重载零延迟唤醒: 每 500ms 轻扫 reload.req/配置变更，每 2s 复查前台与高载
+            // 仅当 sysfs 背光本轮确实 >0 时才在 500ms 快循环中用零 fork 背光判息屏；
+            // 若面板 sysfs 恒为 0（仅靠 dumpsys 确认亮屏），避免每 500ms 反复唤醒或调用 dumpsys
+            let sysfs_backlight_active = sensor::read_screen_on_fast() == Some(true);
             let total_ms = poll_s * 1000;
             let mut slept_ms = 0u64;
             let mut watch_ms = 0u64;
@@ -505,8 +809,10 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
                 slept_ms += step_ms;
                 watch_ms += step_ms;
                 dumpsys_watch_ms += step_ms;
+                let fast_off = sysfs_backlight_active
+                    && sensor::read_screen_on_fast() == Some(false);
                 if ctx.module_disabled()
-                    || !sensor::read_screen_on()
+                    || (fast_off && !sensor::read_screen_on())
                     || reload_req_path.exists()
                     || file_mtime(&ctx.cfg_path()) != cfg_mtime
                     || file_mtime(&ctx.app_cfg_path()) != rules_mtime
@@ -564,7 +870,7 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
                 let step = (poll_s - slept).min(3);
                 thread::sleep(Duration::from_secs(step));
                 slept += step;
-                if sensor::read_screen_on()
+                if sensor::read_screen_on_fast() == Some(true)
                     || ctx.module_disabled()
                     || reload_req_path.exists()
                     || file_mtime(&ctx.cfg_path()) != cfg_mtime
@@ -576,4 +882,133 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
     }
 
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::apply::ApplyOutcome;
+
+    #[test]
+    fn apply_retry_tracker_handles_all_four_outcomes_distinctly() {
+        let mut t = ApplyRetryTracker::default();
+        assert!(t.should_apply(Profile::Balanced, false, false));
+        assert_eq!(t.record_outcome(Profile::Balanced, ApplyOutcome::FullSuccess), (true, 0, 0));
+        assert_eq!(t.last_applied, Some(Profile::Balanced));
+        assert!(!t.should_apply(Profile::Balanced, false, false));
+
+        // OEM thermal yield is settled and must NEVER trigger failure retries
+        assert_eq!(t.record_outcome(Profile::Powersave, ApplyOutcome::YieldedToOem), (true, 0, 0));
+        assert_eq!(t.last_applied, Some(Profile::Powersave));
+        assert!(!t.should_apply(Profile::Powersave, false, false));
+
+        // PartialSuccess records last_applied AND schedules bounded reconciliation retry (1 -> 3 -> 8)
+        assert_eq!(t.record_outcome(Profile::Performance, ApplyOutcome::PartialSuccess), (true, 1, 1));
+        assert_eq!(t.last_applied, Some(Profile::Performance));
+        assert!(!t.should_apply(Profile::Performance, false, false)); // skip 1 tick
+        assert!(t.should_apply(Profile::Performance, false, false));  // reconcile attempt
+        assert_eq!(t.record_outcome(Profile::Performance, ApplyOutcome::FullSuccess), (false, 0, 0));
+        assert!(!t.should_apply(Profile::Performance, false, false));
+
+        // Hard Failed preserves last_applied and backs off (0 -> 1 -> 4)
+        assert_eq!(t.record_outcome(Profile::Balanced, ApplyOutcome::Failed), (false, 1, 0));
+        assert_eq!(t.last_applied, Some(Profile::Performance));
+        assert!(t.should_apply(Profile::Balanced, false, false));
+        assert_eq!(t.record_outcome(Profile::Balanced, ApplyOutcome::Failed), (false, 2, 1));
+        assert!(!t.should_apply(Profile::Balanced, false, false));
+        assert!(t.should_apply(Profile::Balanced, true, false)); // force_reapply overrides backoff
+    }
+
+    #[test]
+    fn partial_then_failed_keeps_reconciliation_pending() {
+        let mut t = ApplyRetryTracker::default();
+        t.record_outcome(Profile::Performance, ApplyOutcome::PartialSuccess);
+        assert!(!t.should_apply(Profile::Performance, false, false));
+        assert!(t.should_apply(Profile::Performance, false, false));
+        t.record_outcome(Profile::Performance, ApplyOutcome::Failed);
+        assert!(!t.should_apply(Profile::Performance, false, false));
+        assert!(t.should_apply(Profile::Performance, false, false));
+        t.record_outcome(Profile::Performance, ApplyOutcome::FullSuccess);
+        assert!(!t.should_apply(Profile::Performance, false, false));
+    }
+
+    #[test]
+    fn partial_chain_is_bounded_and_periodic_respects_backoff() {
+        let mut t = ApplyRetryTracker::default();
+        t.record_outcome(Profile::Performance, ApplyOutcome::PartialSuccess);
+        assert!(!t.should_apply(Profile::Performance, false, true));
+        assert!(t.should_apply(Profile::Performance, false, false));
+        t.record_outcome(Profile::Performance, ApplyOutcome::Failed);
+        assert!(!t.should_apply(Profile::Performance, false, false));
+        assert!(t.should_apply(Profile::Performance, false, false));
+        t.record_outcome(Profile::Performance, ApplyOutcome::Failed);
+        for _ in 0..4 { assert!(!t.should_apply(Profile::Performance, false, false)); }
+        assert!(t.should_apply(Profile::Performance, false, false));
+        t.record_outcome(Profile::Performance, ApplyOutcome::Failed);
+        assert!(!t.should_apply(Profile::Performance, false, false));
+        assert!(t.should_apply(Profile::Performance, false, true));
+    }
+
+    #[test]
+    fn retry_target_change_and_force_clear_old_chain() {
+        let mut t = ApplyRetryTracker::default();
+        t.record_outcome(Profile::Performance, ApplyOutcome::PartialSuccess);
+        assert!(t.should_apply(Profile::Balanced, false, false));
+        assert_eq!(t.retry_target, None);
+        t.record_outcome(Profile::Balanced, ApplyOutcome::Failed);
+        assert!(t.should_apply(Profile::Balanced, true, false));
+        assert_eq!(t.fail_streak, 0);
+        t.record_outcome(Profile::Balanced, ApplyOutcome::YieldedToOem);
+        assert!(!t.should_apply(Profile::Balanced, false, false));
+    }
+
+    #[test]
+    fn shell_link_tracker_discards_stale_profile_and_handles_missing_script() {
+        let mut s = ShellLinkTracker::default();
+        assert!(s.observe_hz(Some(120), false));
+        assert_eq!(
+            s.record_exec(Profile::Performance, Some(120), &ShellLinkExec::Failed("exit=1".into())),
+            (1, 0)
+        );
+        assert_eq!(s.last_applied_hz, None);
+        assert_eq!(
+            s.resolve_pending_retry(Profile::Performance, Some(120)),
+            Some((Profile::Performance, Some(120)))
+        );
+
+        // Fail twice more -> cooldown=6
+        assert_eq!(
+            s.record_exec(Profile::Performance, Some(120), &ShellLinkExec::Failed("exit=1".into())),
+            (2, 1)
+        );
+        assert_eq!(
+            s.record_exec(Profile::Performance, Some(120), &ShellLinkExec::Failed("exit=1".into())),
+            (3, 6)
+        );
+        assert_eq!(s.resolve_pending_retry(Profile::Performance, Some(120)), None);
+
+        // Target changes while in cooldown (left game -> Powersave/None):
+        // must discard stale (Performance, 120) and immediately regenerate (Powersave, None)!
+        assert_eq!(
+            s.resolve_pending_retry(Profile::Powersave, None),
+            Some((Profile::Powersave, None))
+        );
+        assert_eq!(s.fail_streak, 0);
+
+        // MissingScript is NOT treated as Ok and does not falsify last_applied_hz
+        assert_eq!(
+            s.record_exec(
+                Profile::Powersave,
+                None,
+                &ShellLinkExec::MissingScript("/missing/ctl.sh".into())
+            ),
+            (1, 12)
+        );
+        assert_eq!(s.pending, Some((Profile::Powersave, None)));
+
+        // Recovery clears pending and commits last_applied_hz
+        assert_eq!(s.record_exec(Profile::Powersave, Some(90), &ShellLinkExec::Ok), (0, 0));
+        assert_eq!(s.last_applied_hz, Some(90));
+        assert_eq!(s.pending, None);
+    }
 }

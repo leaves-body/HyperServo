@@ -13,7 +13,7 @@
   <nav class="nav">
     <a class="brand" href="index.html">
       <span class="brand-ic"><svg width="32" height="32" viewBox="0 0 48 48" fill="none"><path d="M34 13H22A6 6 0 0 0 22 25H26A6 6 0 0 1 26 37H14" stroke="#FFFFFF" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      HyperServo <small>v3.0.1 正式版</small>
+      HyperServo <small>v3.0.2 正式版</small>
     </a>
     <div class="nav-links"><a href="index.html">首页</a><a href="guide.html">使用教程</a><a href="changelog.html" class="act">更新日志</a><a href="faq.html">常见问题</a></div>
     <button class="icon-btn" id="bTheme" title="切换主题" aria-label="切换主题"></button>
@@ -35,7 +35,8 @@
   </div>
 </div>
 <section class="log-list" id="logList">
-  <div class="log-item hero-log" data-era="v3"><div class="log-ver latest">v3.0.1</div><div class="log-body"><h3>GPU 限频兼容增强 · 芯片与机型库扩充 · 配套 App v3.0.1</h3><div class="log-pills"><span>devfreq 单位自适应</span><span>玄戒 O1/O2/O3 适配</span><span>机型代号库扩充</span><span>同 ID 覆盖升级</span></div><p><b>GPU 限频加固</b>：devfreq 频率节点自动识别 Hz / kHz / MHz 单位，优先使用 <code>/sys/class/devfreq/gpufreq</code>，写入前校验节点可写性，避免跨平台限频失效或写错量级。<b>SoC 识别扩充</b>：新增玄戒 O1 ASIC 变体、玄戒 O2 / O3，以及天玑 8200-Ultra / 7025-Ultra / 6300 / 6080、骁龙 7 Gen 3 / 6 Gen 1 / 695 / 685 / 4 Gen 2 等型号映射，修正玄戒缓存名误判。<b>App v3.0.1</b>：大幅扩充小米 / REDMI / POCO 机型代号与型号映射（versionCode 59），推荐模块版本同步至 v3.0.1。<b>平滑升级</b>：同模块 ID（<code>hyperservo</code>）直接覆盖刷入保留配置；App 包名 <code>com.hyperservo.app</code> 不变可直接覆盖安装。</p></div></div>
+  <div class="log-item hero-log" data-era="v3"><div class="log-ver latest">v3.0.2</div><div class="log-body"><h3>四态调参结果与有界对账 · 联动冷却去陈旧 · 高通总线提频 · 配套 App v3.0.2</h3><div class="log-pills"><span>四态 ApplyOutcome</span><span>原厂温控让位不误重试</span><span>link 过期任务丢弃</span><span>QCOM DDR/LLCC 提频</span></div><p><b>调参状态精确区分</b>：引入 FullSuccess / PartialSuccess / YieldedToOem / Failed 四态结果。原厂温控主动让位视为已收敛、不再触发失败重试；部分成功记录当前生效档位并按 1→3→8 tick 有界对账补全；硬失败保留上次档位并按 0→1→4 退避重试。还原只针对本模块改过且有备份的节点，避免原厂 GKI 默认节点报错。<b>刷新率联动收敛</b>：<code>ctl.sh link</code> 增加冷却与目标校验，冷却期间若档位或目标 Hz 已变化立即丢弃旧任务按最新状态重发，绝不伪造 <code>last_applied_hz</code>；游戏退出切档不继承旧重试。背光节点恒 0 依赖 dumpsys 判屏时避免 500ms 空转。<b>高通总线提频</b>：DEV_MODE 开启 <code>QCOM_BUS_BOOST</code> 后性能/游戏档写入 bus_dcvs DDR/LLCC 提频。<b>App v3.0.2</b>：versionCode 60，推荐模块版本同步 v3.0.2。</p></div></div>
+<div class="log-item" data-era="v3"><div class="log-ver">v3.0.1</div><div class="log-body"><h3>GPU 限频兼容增强 · 芯片与机型库扩充 · 配套 App v3.0.1</h3><div class="log-pills"><span>devfreq 单位自适应</span><span>玄戒 O1/O2/O3 适配</span><span>机型代号库扩充</span><span>同 ID 覆盖升级</span></div><p><b>GPU 限频加固</b>：devfreq 频率节点自动识别 Hz / kHz / MHz 单位，优先使用 <code>/sys/class/devfreq/gpufreq</code>，写入前校验节点可写性，避免跨平台限频失效或写错量级。<b>SoC 识别扩充</b>：新增玄戒 O1 ASIC 变体、玄戒 O2 / O3，以及天玑 8200-Ultra / 7025-Ultra / 6300 / 6080、骁龙 7 Gen 3 / 6 Gen 1 / 695 / 685 / 4 Gen 2 等型号映射，修正玄戒缓存名误判。<b>App v3.0.1</b>：大幅扩充小米 / REDMI / POCO 机型代号与型号映射（versionCode 59），推荐模块版本同步至 v3.0.1。<b>平滑升级</b>：同模块 ID（<code>hyperservo</code>）直接覆盖刷入保留配置；App 包名 <code>com.hyperservo.app</code> 不变可直接覆盖安装。</p></div></div>
 <div class="log-item" data-era="v3"><div class="log-ver">v3.0.0</div><div class="log-body"><h3>正式版 · Rust 守护 · 全改名 · 通用化 · 配套 App v3.0.0</h3><div class="log-pills"><span>Rust 原生守护</span><span>双平台通用</span><span>81 项配置契约</span><span>围栏默认关闭</span></div><p><b>Rust 守护</b>：调度/调参/遥测迁入 Rust 原生守护，保存热重载不重启，看门狗区分崩溃与主动停用；围栏/Joyose/刷新率联动仍由 Shell 负责。<b>通用化</b>：Xiaomi / Redmi / POCO 通用，天玑与骁龙双平台，适配 HyperOS（含 HyperOS 4），不支持功能自动置灰、缺失节点让位，含冲突模块检测。<b>省电默认</b>：日常省电常驻、负载升高自动升均衡，均衡 GPU 上限 70%，流畅与续航兼顾。<b>旁路移除</b>：旁路供电 / 充电上限保护已删除，旧配置相关键忽略并恒为 0。<b>围栏默认关</b>：游戏显示围栏（刷新率/Joyose 联动）默认关闭，不强制接管显示策略，由用户在 App 中自行选择开启。<b>全改名</b>：模块 id 改为 <code>hyperservo</code>、App 包名改为 <code>com.hyperservo.app</code>，全新模块与新 App，不覆盖旧版。</p></div></div>
 <div class="log-item"><div class="log-ver">v2.3.4</div><div class="log-body"><h3>守护竞态修复 · 节点读取加固 · 更名 HyperServo · 配套 Manager v1.3.4</h3><p><b>守护与节点</b>：修复守护重启竞态（清理死进程残留 <code>scened.lock</code>、旧守护卡死复核强杀、等待窗口加长）；节点读取加固（<code>read</code> 失败 <code>head -n 1</code> 兜底，只写节点空读判定 <code>writeonly</code> 如实返回）。<b>品牌</b>：产品更名为 <b>HyperServo</b>（原 K70U SmartGov），当时包名与模块 id 保持不变（v3.0.0 起已全改，见最新条目）。<b>配套 Manager v1.3.4</b>：移动端触控优化 + reload 命令串行队列 <code>enqueueReloadExec</code> 防并发竞态。</p></div></div>
   <div class="log-item"><div class="log-ver">v2.3.3</div><div class="log-body"><h3>系统省电防焊死守卫补齐 · FgHook dual-hook · 配套 Manager v1.3.3</h3><p><b>省电守卫</b>：补齐防 60 焊死四环节——<code>sys_powersave_on</code> 三探针（低电量 + HyperOS 省电 + 超级省电）、ctl 写入让位（apply_refresh / perf_fence）、防脏备份 <code>is_refresh_setting_key</code>、<code>saver_guard_tick</code> 退出沿自动恢复（失败重试保留 <code>saver.active</code>）。<b>配套 Manager v1.3.3</b>：FgHook dual-hook（setState + setResumedActivity 双挂）；备份导出回退与版本兜底修复。</p></div></div>
@@ -66,7 +67,7 @@
 <footer>
   <div class="ft-stats" id="ftStats">
     <span>总下载量 <b id="ftDl">—</b></span>
-    <span>最新版本 <b id="ftVer">v3.0.1</b></span>
+    <span>最新版本 <b id="ftVer">v3.0.2</b></span>
     <span>访问量 <b id="ftPv">—</b></span>
   </div>
   <div class="ft-row">

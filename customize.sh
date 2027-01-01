@@ -4,7 +4,7 @@
 RUNDIR=/data/adb/hyperservo
 
 ui_print "------------------------------------------"
-ui_print " HyperServo  v3.0.1"
+ui_print " HyperServo  v3.0.2"
 ui_print " 适配: Xiaomi / Redmi / POCO (HyperOS / MIUI)"
 ui_print " 本版: 全新模块id/新App包名，智能调度+场景感知+息屏深睡"
 ui_print "------------------------------------------"

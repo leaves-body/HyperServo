@@ -303,7 +303,25 @@ pub fn read_big_freq_pct(topo: &CpuTopology) -> u8 {
     best_pct
 }
 
-/// Zero-fork GPU load (0..100) & high-freq indicator (MTK GED / QCOM KGSL / devfreq).
+fn read_devfreq_gpu_high(devfreq_dir: &Path) -> bool {
+    let cur = match sysfs::read_u64(devfreq_dir.join("cur_freq")) {
+        Some(v) if v > 0 => v,
+        _ => return false,
+    };
+    let mut max_freq = sysfs::read_u64(devfreq_dir.join("max_freq")).unwrap_or(0);
+    if let Some(avail) = sysfs::read_trim(devfreq_dir.join("available_frequencies")) {
+        for tok in avail.split_whitespace() {
+            if let Ok(v) = tok.parse::<u64>() {
+                if v > max_freq {
+                    max_freq = v;
+                }
+            }
+        }
+    }
+    max_freq > 0 && (cur.saturating_mul(100) / max_freq) >= 55
+}
+
+/// Zero-fork GPU load (0..100) & high-freq indicator (MTK GED / QCOM KGSL / XRING & Mali devfreq).
 pub fn read_gpu_telemetry() -> (u8, bool) {
     let mut freq_high = false;
 
@@ -338,36 +356,86 @@ pub fn read_gpu_telemetry() -> (u8, bool) {
         }
     }
 
+    // 3) XRING O1 / Mali devfreq GPU frequency ratio fallback
+    if !freq_high {
+        let xring_gpufreq = Path::new("/sys/class/devfreq/gpufreq");
+        if xring_gpufreq.exists() {
+            freq_high = read_devfreq_gpu_high(xring_gpufreq);
+        } else if let Ok(rd) = fs::read_dir("/sys/class/devfreq") {
+            for entry in rd.flatten() {
+                let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                if name.contains("gpu") || name.contains("mali") {
+                    if read_devfreq_gpu_high(&entry.path()) {
+                        freq_high = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     (0, freq_high)
 }
 
-/// Thermal zone sampler with auto-discovery and trend tracking.
+/// Thermal zone sampler with multi-zone max discovery and trend tracking.
 #[derive(Debug, Default)]
 pub struct ThermalSampler {
-    cpu_zone_path: Option<PathBuf>,
-    cpu_zone_name: String,
+    cpu_zones: Vec<(PathBuf, String)>,
     prev_cpu_temp: Option<i32>,
     discovered: bool,
 }
 
 impl ThermalSampler {
-    fn discover(&mut self) {
+    fn is_excluded_zone(low: &str) -> bool {
+        const EXCLUDE: &[&str] = &[
+            "lowtemp",
+            "pause",
+            "skin",
+            "shell",
+            "quiet",
+            "modem",
+            "pa_therm",
+            "charger",
+            "chg",
+            "wifi",
+            "wlan",
+            "flash",
+            "wireless",
+            "conn",
+            "battery",
+            "batt",
+            "bms",
+            "usb",
+            "cam",
+            "display",
+            "panel",
+            "ddr",
+            "ufs",
+            "pmic",
+            "xo_therm",
+            "board",
+            "ambient",
+            "virtual",
+            "step",
+            "alarm",
+            "gpu",
+            "npu",
+            "apu",
+            "mdla",
+            "vpu",
+            "isp",
+        ];
+        EXCLUDE.iter().any(|k| low.contains(k))
+    }
+
+    fn discover_in_dir(&mut self, thermal_root: &Path) {
         if self.discovered {
             return;
         }
         self.discovered = true;
-        let preferred = [
-            "soc_max",
-            "mtktscpu",
-            "cpu-0-0",
-            "cpu0-silver-usr",
-            "cpu-1-0",
-            "big",
-            "tsens_tz_sensor0",
-            "x86_pkg_temp",
-        ];
-        let mut fallback: Option<(PathBuf, String)> = None;
-        if let Ok(rd) = fs::read_dir("/sys/class/thermal") {
+        let mut primary: Vec<(PathBuf, String)> = Vec::new();
+        let mut fallback: Vec<(PathBuf, String)> = Vec::new();
+        if let Ok(rd) = fs::read_dir(thermal_root) {
             let mut zones: Vec<PathBuf> = rd
                 .flatten()
                 .map(|e| e.path())
@@ -386,20 +454,36 @@ impl ThermalSampler {
                     None => continue,
                 };
                 let low = ztype.to_ascii_lowercase();
-                if preferred.iter().any(|k| low.contains(k)) {
-                    self.cpu_zone_path = Some(zp.join("temp"));
-                    self.cpu_zone_name = ztype;
-                    return;
+                if Self::is_excluded_zone(&low) {
+                    continue;
                 }
-                if fallback.is_none() && (low.contains("cpu") || low.contains("soc")) {
-                    fallback = Some((zp.join("temp"), ztype));
+                let temp_path = zp.join("temp");
+                // Only keep zones that actually yield a plausible temperature
+                let readable = sysfs::read_i64(&temp_path)
+                    .and_then(Self::normalize_temp_c)
+                    .is_some();
+                if !readable {
+                    continue;
+                }
+                if low.contains("soc_max") || low.contains("mtktscpu") || low.contains("cpu") {
+                    primary.push((temp_path, ztype));
+                } else if low.contains("soc")
+                    || low.contains("tsens_tz_sensor0")
+                    || low.contains("x86_pkg_temp")
+                {
+                    fallback.push((temp_path, ztype));
                 }
             }
         }
-        if let Some((p, n)) = fallback {
-            self.cpu_zone_path = Some(p);
-            self.cpu_zone_name = n;
-        }
+        self.cpu_zones = if !primary.is_empty() {
+            primary
+        } else {
+            fallback
+        };
+    }
+
+    fn discover(&mut self) {
+        self.discover_in_dir(Path::new("/sys/class/thermal"));
     }
 
     fn normalize_temp_c(raw: i64) -> Option<i32> {
@@ -417,23 +501,32 @@ impl ThermalSampler {
         }
     }
 
+    fn read_max_cpu_temp(&self) -> Option<(i32, String)> {
+        let mut best: Option<(i32, String)> = None;
+        for (path, name) in &self.cpu_zones {
+            if let Some(t) = sysfs::read_i64(path).and_then(Self::normalize_temp_c) {
+                if best.as_ref().map(|(bt, _)| t > *bt).unwrap_or(true) {
+                    best = Some((t, name.clone()));
+                }
+            }
+        }
+        best
+    }
+
     /// Returns `(cpu_temp_c, temp_valid, zone_name, batt_temp_c, trend)`.
     pub fn sample(&mut self) -> (i32, bool, String, i32, TempTrend) {
         self.discover();
 
-        let cpu_temp = self
-            .cpu_zone_path
-            .as_ref()
-            .and_then(|p| sysfs::read_i64(p))
-            .and_then(Self::normalize_temp_c);
+        let best_cpu = self.read_max_cpu_temp();
+        let cpu_temp = best_cpu.as_ref().map(|(t, _)| *t);
 
         let batt_temp = sysfs::read_i64("/sys/class/power_supply/battery/temp")
             .and_then(Self::normalize_temp_c)
             .unwrap_or(0);
 
-        let (temp_c, valid) = match cpu_temp {
-            Some(t) => (t, true),
-            None => (0, false),
+        let (temp_c, valid, zone) = match best_cpu {
+            Some((t, name)) => (t, true, name),
+            None => (0, false, "none".to_string()),
         };
 
         let trend = match (self.prev_cpu_temp, cpu_temp) {
@@ -444,12 +537,6 @@ impl ThermalSampler {
         if cpu_temp.is_some() {
             self.prev_cpu_temp = cpu_temp;
         }
-
-        let zone = if self.cpu_zone_name.is_empty() {
-            "none".to_string()
-        } else {
-            self.cpu_zone_name.clone()
-        };
 
         (temp_c, valid, zone, batt_temp, trend)
     }
@@ -468,38 +555,95 @@ pub fn read_battery() -> (u8, bool) {
     (cap, charging)
 }
 
-/// Zero-fork screen-on detection via backlight brightness sysfs, falling back to `dumpsys power`.
-pub fn read_screen_on() -> bool {
-    let backlight_candidates = [
-        "/sys/class/leds/lcd-backlight/brightness",
+/// Zero-fork screen-on probe across all backlight / mi_display brightness sysfs nodes.
+/// Returns `Some(true)` as soon as ANY node reads > 0 (never fooled by a dummy `lcd-backlight=0`
+/// node on OLED/HyperOS phones), `Some(false)` if readable nodes exist and all read 0,
+/// or `None` if no readable backlight node exists.
+pub fn read_screen_on_fast() -> Option<bool> {
+    let mut saw_zero = false;
+    let direct_candidates = [
+        "/sys/class/mi_display/disp-DSI-0/brightness_clone",
         "/sys/class/backlight/panel0-backlight/brightness",
+        "/sys/class/backlight/panel0-backlight/actual_brightness",
+        "/sys/class/leds/lcd-backlight/brightness",
         "/sys/class/backlight/mt6370_pmu_bled/brightness",
     ];
-    for p in backlight_candidates {
+    for p in direct_candidates {
         if let Some(v) = sysfs::read_u64(p) {
-            return v > 0;
+            if v > 0 {
+                return Some(true);
+            }
+            saw_zero = true;
+        }
+    }
+    if let Ok(rd) = fs::read_dir("/sys/class/mi_display") {
+        for entry in rd.flatten() {
+            if let Some(v) = sysfs::read_u64(entry.path().join("brightness_clone")) {
+                if v > 0 {
+                    return Some(true);
+                }
+                saw_zero = true;
+            }
         }
     }
     if let Ok(rd) = fs::read_dir("/sys/class/backlight") {
         for entry in rd.flatten() {
-            if let Some(v) = sysfs::read_u64(entry.path().join("brightness")) {
-                return v > 0;
+            for leaf in ["brightness", "actual_brightness"] {
+                if let Some(v) = sysfs::read_u64(entry.path().join(leaf)) {
+                    if v > 0 {
+                        return Some(true);
+                    }
+                    saw_zero = true;
+                }
             }
         }
     }
-    // Fallback to dumpsys power only when no backlight sysfs node exists
+    if let Ok(rd) = fs::read_dir("/sys/class/leds") {
+        for entry in rd.flatten() {
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if name.contains("backlight") {
+                if let Some(v) = sysfs::read_u64(entry.path().join("brightness")) {
+                    if v > 0 {
+                        return Some(true);
+                    }
+                    saw_zero = true;
+                }
+            }
+        }
+    }
+    if saw_zero { Some(false) } else { None }
+}
+
+/// Authoritative screen-on detection: zero-fork fast path when any backlight node > 0;
+/// when all backlight nodes read 0 (or none exist), double-checks via `dumpsys power`
+/// so OLED/HyperOS panels whose sysfs brightness reads 0 are never misclassified as screen-off.
+pub fn read_screen_on() -> bool {
+    let fast = read_screen_on_fast();
+    if fast == Some(true) {
+        return true;
+    }
     if let Ok(out) = Command::new("dumpsys").arg("power").output() {
         let s = String::from_utf8_lossy(&out.stdout);
         for line in s.lines() {
             if line.contains("mWakefulness=") {
-                return line.contains("Awake");
+                if line.contains("Awake") {
+                    return true;
+                }
+                if line.contains("Asleep") || line.contains("Dozing") {
+                    return false;
+                }
             }
             if line.contains("Display Power: state=") {
-                return line.contains("state=ON");
+                if line.contains("state=ON") {
+                    return true;
+                }
+                if line.contains("state=OFF") || line.contains("state=DOZE") {
+                    return false;
+                }
             }
         }
     }
-    true
+    fast.unwrap_or(true)
 }
 
 /// Read foreground package name:
@@ -853,5 +997,41 @@ mod cpu_reset_tests {
         assert_eq!(sampler.feed_raw(1201, 700, 3, 10), (50, 3));
         // Next normal 2s sample: dt=200, di=40 => raw 80%, EMA = (80*6 + 50*4 + 5)/10 = 68%
         assert_eq!(sampler.feed_raw(1400, 740, 4, 2000), (68, 4));
+    }
+
+    #[test]
+    fn thermal_sampler_picks_hottest_cpu_zone_and_excludes_skin() {
+        let dir = std::env::temp_dir().join(format!("hs_tz_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        for (zn, ztype, temp) in [
+            ("thermal_zone0", "cpu-0-0", "42000"),
+            ("thermal_zone1", "cpu-1-7-usr", "68000"),
+            ("thermal_zone2", "cpu-skin-therm", "95000"),
+            ("thermal_zone3", "gpu-0", "80000"),
+        ] {
+            let p = dir.join(zn);
+            fs::create_dir_all(&p).unwrap();
+            fs::write(p.join("type"), format!("{}\n", ztype)).unwrap();
+            fs::write(p.join("temp"), format!("{}\n", temp)).unwrap();
+        }
+        let mut sampler = ThermalSampler::default();
+        sampler.discover_in_dir(&dir);
+        assert_eq!(sampler.cpu_zones.len(), 2);
+        let best = sampler.read_max_cpu_temp().unwrap();
+        assert_eq!(best, (68, "cpu-1-7-usr".to_string()));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn devfreq_gpu_high_detects_xring_ratio() {
+        let dir = std::env::temp_dir().join(format!("hs_gpudev_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("available_frequencies"), "300000000 600000000 1000000000\n").unwrap();
+        fs::write(dir.join("cur_freq"), "600000000\n").unwrap();
+        assert!(read_devfreq_gpu_high(&dir));
+        fs::write(dir.join("cur_freq"), "300000000\n").unwrap();
+        assert!(!read_devfreq_gpu_high(&dir));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

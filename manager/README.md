@@ -1,4 +1,4 @@
-# HyperServo 独立控制 App v3.0.0（正式版，versionCode=58，推荐搭配模块 v3.0.0）
+# HyperServo 独立控制 App v3.0.2（正式版，versionCode=60，推荐搭配模块 v3.0.2）
 
 > 包名 `com.hyperservo.app`，模块 id `hyperservo`。
 

@@ -419,11 +419,19 @@ fn apply_cpuset(ctx: &GuardContext, cfg: &Config, topo: &CpuTopology, p: Profile
         if matches!(p, Profile::Performance | Profile::GameSustain) {
             ctx.restore_node(sbg_path);
         } else {
-            let pri_first = topo.policies[topo.prime_idx]
-                .related_cpus
-                .first()
-                .copied()
+            let present_max = sysfs::read_trim("/sys/devices/system/cpu/present")
+                .and_then(|s| sensor::expand_cpu_list(&s))
+                .and_then(|v| v.into_iter().max())
                 .unwrap_or(7);
+            let pri_first = if present_max >= 9 {
+                8
+            } else {
+                topo.policies[topo.prime_idx]
+                    .related_cpus
+                    .first()
+                    .copied()
+                    .unwrap_or(7)
+            };
             let auto_sbg = if pri_first > 1 {
                 format!("0-{}", pri_first - 1)
             } else if pri_first == 1 {
@@ -755,13 +763,11 @@ fn apply_gpu_profile(ctx: &GuardContext, cfg: &Config, p: Profile, allow_stale_u
 
     let gpush = ctx.modroot.join("bin").join("gpu.sh");
     if gpush.exists() {
-        let fail_flag = ctx.rundir.join("gpu.fail_ts");
-        let now_s = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        if let Some(last_fail) = sysfs::read_u64(&fail_flag) {
-            if now_s >= last_fail && now_s - last_fail < 300 {
+        let fail_flag = ctx.rundir.join("gpu.fail_boot");
+        let cur_boot = sysfs::read_trim("/proc/sys/kernel/random/boot_id")
+            .unwrap_or_else(|| "boot".into());
+        if let Some(prev_boot) = sysfs::read_trim(&fail_flag) {
+            if prev_boot == cur_boot {
                 return true;
             }
         }
@@ -775,9 +781,9 @@ fn apply_gpu_profile(ctx: &GuardContext, cfg: &Config, p: Profile, allow_stale_u
             .unwrap_or(false);
         if !ok {
             let _ = fs::write(&fail_flag, format!("{}
-", now_s));
+", cur_boot));
             ctx.warn_always(&format!(
-                "GPU 调频脚本 apply {} 执行失败（节点可能只读或受内核保护，已静默退避 5 分钟）",
+                "GPU 限频节点受内核保护或只读（apply {}），本次开机内已自动静默让位，不影响 CPU 调度",
                 p.as_str()
             ));
             return true;
@@ -791,6 +797,13 @@ fn apply_gpu_profile(ctx: &GuardContext, cfg: &Config, p: Profile, allow_stale_u
 
 /// Apply a scheduling profile natively in Rust (zero-fork CPU/uclamp/cpuset/VM/IO/MTK).
 
+fn restore_if_backed_up(ctx: &GuardContext, node: &str) -> bool {
+    if !Path::new(node).exists() || ctx.node_orig(node).is_none() {
+        return true;
+    }
+    ctx.restore_node(node)
+}
+
 fn restore_or_default(ctx: &GuardContext, node: &str, default_val: &str) -> bool {
     if !Path::new(node).exists() {
         return true;
@@ -803,11 +816,8 @@ fn restore_or_default(ctx: &GuardContext, node: &str, default_val: &str) -> bool
             return true;
         }
     }
-    ctx.warn_always(&format!(
-        "节点缺少原值备份且当前非默认({})，保留标记待重试: {}",
-        default_val, node
-    ));
-    false
+    // Never fail profile switch on a node we never modified/backed up
+    true
 }
 
 fn apply_vendor_extras(ctx: &GuardContext, cfg: &Config, p: Profile) -> bool {
@@ -826,11 +836,9 @@ fn apply_vendor_extras(ctx: &GuardContext, cfg: &Config, p: Profile) -> bool {
             WriteOutcome::Ok(_) | WriteOutcome::Clamped(_)
         ) {
             let _ = sysfs::write_atomic(&ddr_stamp, "1\n");
-        } else {
-            all_ok = false;
         }
     } else if ddr_stamp.exists() {
-        if restore_or_default(ctx, ddr_node, "0") {
+        if restore_if_backed_up(ctx, ddr_node) {
             let _ = fs::remove_file(&ddr_stamp);
         } else {
             all_ok = false;
@@ -838,6 +846,7 @@ fn apply_vendor_extras(ctx: &GuardContext, cfg: &Config, p: Profile) -> bool {
     }
 
     // 2) QCOM Adreno GPU Tune (throttling / bus_split / idle_timer)
+    // Only restore nodes that HyperServo actually modified & backed up (prevents rc=1 on stock GKI defaults).
     let kgsl = Path::new("/sys/class/kgsl/kgsl-3d0");
     let qg_stamp = ctx.rundir.join("qcom_gpu.active");
     if cfg.qcom_gpu_tune && kgsl.is_dir() {
@@ -846,20 +855,18 @@ fn apply_vendor_extras(ctx: &GuardContext, cfg: &Config, p: Profile) -> bool {
             Profile::Performance if cfg.dev_mode => {
                 for (n, v) in [("throttling", "0"), ("bus_split", "0"), ("idle_timer", "80")] {
                     let np = kgsl.join(n);
-                    if np.exists() {
-                        if matches!(
+                    if np.exists()
+                        && matches!(
                             ctx.write_node(&np.to_string_lossy(), v),
                             WriteOutcome::Ok(_) | WriteOutcome::Clamped(_)
-                        ) {
-                            touched.push(n);
-                        } else {
-                            all_ok = false;
-                        }
+                        )
+                    {
+                        touched.push(n);
                     }
                 }
             }
-            Profile::Powersave => {
-                if !restore_or_default(ctx, &kgsl.join("throttling").to_string_lossy(), "1") {
+            Profile::Powersave | Profile::DeepSleep => {
+                if !restore_if_backed_up(ctx, &kgsl.join("throttling").to_string_lossy()) {
                     all_ok = false;
                 }
                 for (n, v) in [("bus_split", "1"), ("idle_timer", "48")] {
@@ -875,10 +882,10 @@ fn apply_vendor_extras(ctx: &GuardContext, cfg: &Config, p: Profile) -> bool {
                 }
             }
             Profile::Balanced => {
-                if !restore_or_default(ctx, &kgsl.join("throttling").to_string_lossy(), "1") {
+                if !restore_if_backed_up(ctx, &kgsl.join("throttling").to_string_lossy()) {
                     all_ok = false;
                 }
-                if !restore_or_default(ctx, &kgsl.join("idle_timer").to_string_lossy(), "80") {
+                if !restore_if_backed_up(ctx, &kgsl.join("idle_timer").to_string_lossy()) {
                     all_ok = false;
                 }
                 let np = kgsl.join("bus_split");
@@ -892,8 +899,8 @@ fn apply_vendor_extras(ctx: &GuardContext, cfg: &Config, p: Profile) -> bool {
                 }
             }
             _ => {
-                for (n, defv) in [("throttling", "1"), ("bus_split", "1"), ("idle_timer", "80")] {
-                    if !restore_or_default(ctx, &kgsl.join(n).to_string_lossy(), defv) {
+                for n in ["throttling", "bus_split", "idle_timer"] {
+                    if !restore_if_backed_up(ctx, &kgsl.join(n).to_string_lossy()) {
                         all_ok = false;
                     }
                 }
@@ -908,13 +915,73 @@ fn apply_vendor_extras(ctx: &GuardContext, cfg: &Config, p: Profile) -> bool {
         }
     } else if qg_stamp.exists() {
         let mut qg_ok = true;
-        for (n, defv) in [("throttling", "1"), ("bus_split", "1"), ("idle_timer", "80")] {
-            if !restore_or_default(ctx, &kgsl.join(n).to_string_lossy(), defv) {
+        for n in ["throttling", "bus_split", "idle_timer"] {
+            if !restore_if_backed_up(ctx, &kgsl.join(n).to_string_lossy()) {
                 qg_ok = false;
             }
         }
         if qg_ok {
             let _ = fs::remove_file(&qg_stamp);
+        } else {
+            all_ok = false;
+        }
+    }
+
+    // 2.5) QCOM bus_dcvs DDR/LLCC boost (DEV_MODE && QCOM_BUS_BOOST && Performance/GameSustain)
+    let qb_stamp = ctx.rundir.join("qcom_bus.active");
+    if cfg.dev_mode
+        && cfg.qcom_bus_boost
+        && matches!(p, Profile::Performance | Profile::GameSustain)
+    {
+        let mut touched = Vec::new();
+        for domain in ["DDR", "LLCC"] {
+            let base_d = Path::new("/sys/devices/system/cpu/bus_dcvs").join(domain);
+            if !base_d.is_dir() {
+                continue;
+            }
+            let avail = sysfs::read_trim(base_d.join("available_frequencies"))
+                .map(|s| {
+                    let mut v: Vec<u64> = s
+                        .split_whitespace()
+                        .filter_map(|t| t.parse::<u64>().ok())
+                        .collect();
+                    v.sort_unstable();
+                    v
+                })
+                .unwrap_or_default();
+            if avail.len() < 2 {
+                continue;
+            }
+            let floor_val = avail[avail.len() / 2];
+            if let Ok(rd) = fs::read_dir(&base_d) {
+                for entry in rd.flatten() {
+                    let bf = entry.path().join("boost_freq");
+                    if bf.exists() {
+                        let s = bf.to_string_lossy().to_string();
+                        if matches!(
+                            ctx.write_node(&s, &floor_val.to_string()),
+                            WriteOutcome::Ok(_) | WriteOutcome::Clamped(_)
+                        ) {
+                            touched.push(s);
+                        }
+                    }
+                }
+            }
+        }
+        if !touched.is_empty() {
+            let _ = sysfs::write_atomic(&qb_stamp, &format!("{}\n", touched.join(" ")));
+        }
+    } else if qb_stamp.exists() {
+        let mut qb_ok = true;
+        if let Ok(prev) = fs::read_to_string(&qb_stamp) {
+            for tok in prev.split_whitespace() {
+                if !restore_if_backed_up(ctx, tok) {
+                    qb_ok = false;
+                }
+            }
+        }
+        if qb_ok {
+            let _ = fs::remove_file(&qb_stamp);
         } else {
             all_ok = false;
         }
@@ -965,6 +1032,37 @@ fn apply_vendor_extras(ctx: &GuardContext, cfg: &Config, p: Profile) -> bool {
     all_ok
 }
 
+/// 4-state apply outcome distinguishing full success, partial success,
+/// intentional OEM thermal yield, and hard failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApplyOutcome {
+    FullSuccess,
+    PartialSuccess,
+    YieldedToOem,
+    Failed,
+}
+
+impl ApplyOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ApplyOutcome::FullSuccess => "full_success",
+            ApplyOutcome::PartialSuccess => "partial_success",
+            ApplyOutcome::YieldedToOem => "yielded_to_oem",
+            ApplyOutcome::Failed => "failed",
+        }
+    }
+
+    /// Whether the profile took effect at least partially (not a hard failure).
+    pub fn is_effective(self) -> bool {
+        !matches!(self, ApplyOutcome::Failed)
+    }
+
+    /// Whether no follow-up reconciliation retry is needed (FullSuccess or intentional OEM yield).
+    pub fn is_settled(self) -> bool {
+        matches!(self, ApplyOutcome::FullSuccess | ApplyOutcome::YieldedToOem)
+    }
+}
+
 pub fn apply_profile(ctx: &GuardContext, cfg: &Config, raw_profile: Profile, is_k70u: bool) -> bool {
     let allow_stale_unlock = if raw_profile == Profile::Performance && ctx.test_root.is_none() {
         let mut ts = sensor::ThermalSampler::default();
@@ -973,9 +1071,26 @@ pub fn apply_profile(ctx: &GuardContext, cfg: &Config, raw_profile: Profile, is_
     } else {
         false
     };
-    apply_profile_inner(ctx, cfg, raw_profile, is_k70u, allow_stale_unlock)
+    apply_profile_inner(ctx, cfg, raw_profile, is_k70u, allow_stale_unlock).is_effective()
 }
 
+pub fn apply_profile_with_thermal_outcome(
+    ctx: &GuardContext,
+    cfg: &Config,
+    raw_profile: Profile,
+    is_k70u: bool,
+    safe_thermal: bool,
+) -> ApplyOutcome {
+    apply_profile_inner(
+        ctx,
+        cfg,
+        raw_profile,
+        is_k70u,
+        raw_profile == Profile::Performance && safe_thermal,
+    )
+}
+
+#[allow(dead_code)]
 pub fn apply_profile_with_thermal(
     ctx: &GuardContext,
     cfg: &Config,
@@ -983,7 +1098,7 @@ pub fn apply_profile_with_thermal(
     is_k70u: bool,
     safe_thermal: bool,
 ) -> bool {
-    apply_profile_inner(ctx, cfg, raw_profile, is_k70u, raw_profile == Profile::Performance && safe_thermal)
+    apply_profile_with_thermal_outcome(ctx, cfg, raw_profile, is_k70u, safe_thermal).is_effective()
 }
 
 fn apply_profile_inner(
@@ -992,15 +1107,15 @@ fn apply_profile_inner(
     raw_profile: Profile,
     is_k70u: bool,
     allow_stale_unlock: bool,
-) -> bool {
+) -> ApplyOutcome {
     let t0 = sysfs::uptime_ms();
     if ctx.module_disabled() {
-        return true;
+        return ApplyOutcome::FullSuccess;
     }
     let _apply_lk = ctx.acquire_dir_lock("apply.lock", 5000);
     if _apply_lk.is_none() {
         ctx.warn_always("获取 apply.lock 超时，跳过本次并发 apply");
-        return false;
+        return ApplyOutcome::Failed;
     }
     let p = if raw_profile == Profile::Auto {
         Profile::Balanced
@@ -1011,7 +1126,10 @@ fn apply_profile_inner(
     let floor_exempt = p == Profile::DeepSleep || ultra;
 
     let topo = sensor::discover_cpu_topology(&ctx.cpubase);
-    let mut any_fail = false;
+    let mut cpu_applied: usize = 0;
+    let mut cpu_yielded: usize = 0;
+    let mut cpu_failed: usize = 0;
+    let mut aux_failed = false;
 
     let mut nodes_lines = Vec::new();
     if topo.ok {
@@ -1082,8 +1200,10 @@ fn apply_profile_inner(
                     }
                 }
             }
-            if matches!(cap_policy(ctx, pol, pct, eff_floor, allow_stale_unlock), CapResult::Failed) {
-                any_fail = true;
+            match cap_policy(ctx, pol, pct, eff_floor, allow_stale_unlock) {
+                CapResult::Applied => cpu_applied += 1,
+                CapResult::Yielded => cpu_yielded += 1,
+                CapResult::Failed => cpu_failed += 1,
             }
         }
     }
@@ -1146,34 +1266,64 @@ fn apply_profile_inner(
         apply_vm_and_io(ctx, cfg, p);
         apply_mtk_game_nodes(ctx, cfg, p, &mut nodes_lines);
         if !apply_gpu_profile(ctx, cfg, p, allow_stale_unlock) {
-            any_fail = true;
+            aux_failed = true;
         }
         if !apply_vendor_extras(ctx, cfg, p) {
-            any_fail = true;
+            aux_failed = true;
         }
     }
 
+    let floor_yielded = floor_status.starts_with("yield|");
+    let floor_mismatch = floor_status.starts_with("mismatch|");
+    let outcome = if !topo.ok || (cpu_failed > 0 && cpu_applied == 0 && cpu_yielded == 0) {
+        ApplyOutcome::Failed
+    } else if cpu_failed > 0 || aux_failed || floor_mismatch {
+        ApplyOutcome::PartialSuccess
+    } else if cpu_yielded > 0 || floor_yielded {
+        ApplyOutcome::YieldedToOem
+    } else {
+        ApplyOutcome::FullSuccess
+    };
+
+    nodes_lines.push(format!("apply_outcome={}", outcome.as_str()));
     let mut nodes_body = nodes_lines.join("\n");
     nodes_body.push('\n');
     let _ = sysfs::write_atomic(ctx.nodes_state_path(), &nodes_body);
 
     let elapsed = sysfs::uptime_ms().saturating_sub(t0);
-    if !any_fail {
+    if outcome.is_effective() {
         let _ = sysfs::write_atomic(ctx.state_path(), &format!("{}\n", p.as_str()));
         let _ = sysfs::write_atomic(
             ctx.rundir.join("last_apply.ok"),
-            &format!("{}|{}\n", p.as_str(), sysfs::now_epoch_sec()),
+            &format!("{}|{}|{}\n", p.as_str(), sysfs::now_epoch_sec(), outcome.as_str()),
         );
         ctx.log_module(
             "profile",
-            &format!("applied {} via rust (topo={} {}ms)", p.as_str(), topo.ok, elapsed),
+            &format!(
+                "applied {} via rust (outcome={} topo={} {}ms)",
+                p.as_str(),
+                outcome.as_str(),
+                topo.ok,
+                elapsed
+            ),
         );
         ctx.log_timing("apply", "rust_apply", elapsed, 0);
-        true
     } else {
+        ctx.log_module(
+            "guard",
+            &format!(
+                "apply {} failed via rust (topo={} cpu_ok={} cpu_yield={} cpu_fail={} {}ms)",
+                p.as_str(),
+                topo.ok,
+                cpu_applied,
+                cpu_yielded,
+                cpu_failed,
+                elapsed
+            ),
+        );
         ctx.log_timing("apply", "rust_apply", elapsed, 1);
-        false
     }
+    outcome
 }
 
 /// Expose helper for `hyperservod apply` stdout summary.
