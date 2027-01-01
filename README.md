@@ -90,6 +90,7 @@ Magisk / KernelSU / APatch 通用，全参数可一键还原。
 
 - **调度模块**：[HyperServo-module.zip](https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-module.zip) —— 直链下载，永远指向最新版
 - **管理器 App**：[HyperServo-Manager-app.apk](https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-Manager-app.apk) —— 直链下载，Android 8.0+
+- **国内加速线路**（GitHub 直连慢时使用）：[加速下载模块 ZIP](https://gh-proxy.com/https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-module.zip) · [加速下载 App APK](https://gh-proxy.com/https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-Manager-app.apk)
 ---
 
 ## 刷入方法

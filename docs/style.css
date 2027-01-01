@@ -44,11 +44,10 @@ a{color:inherit;text-decoration:none}
 code{font-family:ui-monospace,"SFMono-Regular",Consolas,Menlo,monospace}
 
 /* Navigation */
-.nav-wrap{position:sticky;top:12px;z-index:50;display:flex;flex-direction:column;align-items:center;padding:0 16px;gap:8px}
+.nav-wrap{position:sticky;top:0;z-index:50;display:flex;flex-direction:column;align-items:center;padding:10px 16px 10px;gap:8px;background:var(--bg)}
 .nav{
   display:flex;align-items:center;gap:6px;width:100%;max-width:980px;
-  background:color-mix(in srgb,var(--card) 82%,transparent);
-  backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);
+  background:var(--card);
   border:1px solid var(--line);border-radius:999px;padding:8px 12px 8px 14px;
   box-shadow:var(--shadow);
 }
@@ -74,13 +73,18 @@ code{font-family:ui-monospace,"SFMono-Regular",Consolas,Menlo,monospace}
   cursor:pointer;flex:none;
 }
 .icon-btn:hover{border-color:color-mix(in srgb,var(--accent) 30%,var(--line));color:var(--accent)}
-.mob-nav{display:none;width:100%;max-width:980px;gap:6px;padding:2px 2px 4px}
+.mob-nav{display:none;width:100%;max-width:980px;gap:4px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:999px}
 .mob-nav a,.mob-nav button{
   flex:1;text-align:center;padding:8px 6px;border-radius:999px;font-size:12.5px;font-weight:700;
-  background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);
-  color:var(--sub);box-shadow:var(--shadow);font-family:inherit;cursor:pointer;
+  background:transparent;border:none;
+  color:var(--sub);font-family:inherit;cursor:pointer;white-space:nowrap;
 }
 .mob-nav a.act,.mob-nav button.act{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+section[id],.sec-hd,.page-hd{scroll-margin-top:140px}
+.dl-actions{display:flex;flex-direction:column;gap:8px}
+.dl-orig{text-align:center;font-size:12.5px;color:var(--sub);padding:6px 8px;border-radius:10px;background:var(--card2);font-weight:600}
+.dl-hint{margin:0;padding:0 4px;color:var(--sub);font-size:12px;line-height:1.6}
+@media (min-width:621px){section[id],.sec-hd,.page-hd{scroll-margin-top:96px}}
 
 .wrap{max-width:980px;margin:0 auto;padding:24px 16px 36px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px;box-shadow:var(--shadow)}
