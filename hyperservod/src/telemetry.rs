@@ -895,6 +895,10 @@ pub fn build_telemetry_json(ctx: &GuardContext) -> String {
     let cap_bypass = 0u8;
     let cap_sconfig = node_writable("/sys/class/thermal/thermal_message/sconfig") as u8;
     let cap_ccl = node_writable("/sys/class/power_supply/battery/charge_control_limit") as u8;
+    let cap_xm_power = node_writable("/sys/class/xm_power/charger/charger_thermal/wired_thermal_remove") as u8;
+    let cap_chg_univ = (node_writable("/sys/class/power_supply/battery/constant_charge_current")
+        || node_writable("/sys/class/power_supply/battery/night_charging")
+        || node_writable("/sys/class/qcom-battery/night_charging")) as u8;
     let cap_cpuset = node_writable("/dev/cpuset/system-background/cpus") as u8;
     let cap_uprate = policy_dirs
         .iter()
@@ -931,7 +935,7 @@ pub fn build_telemetry_json(ctx: &GuardContext) -> String {
     );
 
     format!(
-        "{{\"version\":\"{}\",\"build_id\":\"{}\",\"api_version\":2,\"device_name\":\"{}\",\"device_codename\":\"{}\",\"device_model\":\"{}\",\"enabled\":{},\"disable_reason\":\"{}\",\"boot_stage\":\"{}\",\"boot_count\":{},\"applied_ok\":{},\"last_apply_state\":\"{}\",\"last_apply_ts\":{},\"last_apply_reason\":\"{}\",\"profile\":\"{}\",\"locked\":\"{}\",\"daemon_pid\":\"{}\",\"screen\":\"{}\",\"battery\":{},\"charging\":\"{}\",\"power_mw\":{},\"fps\":{},\"temp_cpu\":{},\"temp_hard\":{},\"temp_valid\":{},\"temp_zone\":\"{}\",\"temp_batt\":{},\"foreground\":\"{}\",\"fgsrc\":\"{}\",\"night\":{},\"game_hold\":{},\"reason\":\"{}\",\"cpu_util\":{},\"gpu_load\":{},\"powersave_ultra\":{},\"deep_sleep\":{},\"hyperservo_thermal_state\":\"{}\",\"thermal_stage\":\"{}\",\"game_stage\":\"{}\",\"sys_thermal\":\"{}\",\"gpu_brief\":\"{}\",\"gpu_cur\":{},\"gpu_ref\":{},\"gpu_lock\":{},\"gpu_source\":\"{}\",\"backup_count\":{},\"nodes\":{{\"fpsgo_gcc\":\"{}\",\"fpsgo_aff\":\"{}\",\"ged_margin\":\"{}\",\"migt_perf\":\"{}\",\"a720_floor\":\"{}\"}},\"ram_total_mb\":{},\"ram_used_mb\":{},\"swap_total_mb\":{},\"swap_used_mb\":{},\"swappiness\":{},\"fast_chg_active\":{},\"soc_name\":\"{}\",\"gpu_name\":\"{}\",\"disp_max_hz\":{},\"caps\":{{\"mtk\":{},\"ppm\":{},\"ddr\":{},\"gpu_ctrl\":{},\"kgsl\":{},\"joyose\":{},\"bypass\":{},\"sconfig\":{},\"ccl\":{},\"k70u\":{},\"cpuset\":{},\"uprate\":{},\"miui\":{},\"ktrace\":{},\"zram\":{},\"qcom_gpu\":{},\"qcom_bus\":{},\"qcom_corectl\":{}}},\"conflicts\":{},\"clusters\":{}}}",
+        "{{\"version\":\"{}\",\"build_id\":\"{}\",\"api_version\":2,\"device_name\":\"{}\",\"device_codename\":\"{}\",\"device_model\":\"{}\",\"enabled\":{},\"disable_reason\":\"{}\",\"boot_stage\":\"{}\",\"boot_count\":{},\"applied_ok\":{},\"last_apply_state\":\"{}\",\"last_apply_ts\":{},\"last_apply_reason\":\"{}\",\"profile\":\"{}\",\"locked\":\"{}\",\"daemon_pid\":\"{}\",\"screen\":\"{}\",\"battery\":{},\"charging\":\"{}\",\"power_mw\":{},\"fps\":{},\"temp_cpu\":{},\"temp_hard\":{},\"temp_valid\":{},\"temp_zone\":\"{}\",\"temp_batt\":{},\"foreground\":\"{}\",\"fgsrc\":\"{}\",\"night\":{},\"game_hold\":{},\"reason\":\"{}\",\"cpu_util\":{},\"gpu_load\":{},\"powersave_ultra\":{},\"deep_sleep\":{},\"hyperservo_thermal_state\":\"{}\",\"thermal_stage\":\"{}\",\"game_stage\":\"{}\",\"sys_thermal\":\"{}\",\"gpu_brief\":\"{}\",\"gpu_cur\":{},\"gpu_ref\":{},\"gpu_lock\":{},\"gpu_source\":\"{}\",\"backup_count\":{},\"nodes\":{{\"fpsgo_gcc\":\"{}\",\"fpsgo_aff\":\"{}\",\"ged_margin\":\"{}\",\"migt_perf\":\"{}\",\"a720_floor\":\"{}\"}},\"ram_total_mb\":{},\"ram_used_mb\":{},\"swap_total_mb\":{},\"swap_used_mb\":{},\"swappiness\":{},\"fast_chg_active\":{},\"soc_name\":\"{}\",\"gpu_name\":\"{}\",\"disp_max_hz\":{},\"caps\":{{\"mtk\":{},\"ppm\":{},\"ddr\":{},\"gpu_ctrl\":{},\"kgsl\":{},\"joyose\":{},\"bypass\":{},\"sconfig\":{},\"ccl\":{},\"xm_power\":{},\"chg_univ\":{},\"k70u\":{},\"cpuset\":{},\"uprate\":{},\"miui\":{},\"ktrace\":{},\"zram\":{},\"qcom_gpu\":{},\"qcom_bus\":{},\"qcom_corectl\":{}}},\"conflicts\":{},\"clusters\":{}}}",
         json_esc(version),
         json_esc(crate::config::BUILD_ID),
         json_esc(dev_name),
@@ -1000,6 +1004,8 @@ pub fn build_telemetry_json(ctx: &GuardContext) -> String {
         cap_bypass,
         cap_sconfig,
         cap_ccl,
+        cap_xm_power,
+        cap_chg_univ,
         is_k70u as u8,
         cap_cpuset,
         cap_uprate,

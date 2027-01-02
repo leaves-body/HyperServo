@@ -22,7 +22,7 @@
     <a href="https://github.com/leaves-body/HyperServo/issues"><img alt="issues" src="https://img.shields.io/github/issues/leaves-body/HyperServo?label=issues&color=2f3640&labelColor=555" /></a>
     <img alt="android" src="https://img.shields.io/badge/Android-14%2B-3ddc84?labelColor=555" />
     <img alt="root" src="https://img.shields.io/badge/Magisk%20KernelSU%20APatch-8b5cf6?labelColor=555" />
-    <img alt="version" src="https://img.shields.io/badge/version-v3.0.2-3277f6?labelColor=555" />
+    <img alt="version" src="https://img.shields.io/badge/version-v3.0.3-3277f6?labelColor=555" />
   </p>
 </div>
 
@@ -33,7 +33,7 @@
 **HyperServo** is a universal scene-aware tuning module for
 **Xiaomi / Redmi / POCO** devices (Dimensity / Snapdragon, HyperOS incl.
 HyperOS 4). Module id `hyperservo`, companion app `com.hyperservo.app`,
-currently **v3.0.2 (stable)**. A native Rust daemon handles scheduling/tuning/
+currently **v3.0.3 (stable)**. A native Rust daemon handles scheduling/tuning/
 telemetry; Shell handles fence/Joyose/refresh linkage (the display fence is
 off by default and opt-in from the app). 81 config keys. Works with Magisk / KernelSU / APatch. Every parameter it touches
 can be fully restored.
@@ -78,7 +78,7 @@ with temporary root.
    supported in three node formats); `restore` only undoes HyperServo's own
    changes and never touches stock settings.
 
-## Download (v3.0.2 stable)
+## Download (v3.0.3 stable)
 
 - **Module**: [HyperServo-module.zip](https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-module.zip) — direct link, always points to the latest release
 - **Manager app**: [HyperServo-Manager-app.apk](https://github.com/leaves-body/HyperServo/releases/latest/download/HyperServo-Manager-app.apk) — direct link, Android 8.0+
@@ -108,7 +108,14 @@ with temporary root.
 
 ## Changelog
 
-### v3.0.2 (stable, current) — 4-state apply outcomes · bounded reconciliation · link cooldown · app v3.0.2
+### v3.0.3 (stable, current) — native Rust tuning & telemetry · 2s wake-screen watch slice · GPU OEM-thermal yield · app v3.0.3
+- **Rust native core**: daemon, apply engine, power control and JSON telemetry run in static `hyperservod` (`rust_apply` ~0–20ms, `ctl.sh telemetry` execs native binary directly).
+- **2-second watch slice**: wakes immediately on foreground game / burst load for 2–4s ramp-up; hysteresis retained on ramp-down.
+- **GPU yield**: balanced profile defaults to `GPU_BALANCED_PCT=70` (0 = unlimited), yields to lower OEM thermal limits.
+- **Safety loop**: unified `ctl.sh link` for profile & refresh-rate changes; shared `apply.lock` and aligned `boot_id`; watchdog retries up to 3 times and falls back to Shell `scened.sh` (manual override: `HYPERSERVO_FORCE_SHELL=1`).
+- **App v3.0.3** (versionCode 61).
+
+### v3.0.2 (stable) — 4-state apply outcomes · bounded reconciliation · link cooldown · app v3.0.2
 - **4-state ApplyOutcome**: FullSuccess / PartialSuccess / YieldedToOem / Failed; OEM thermal yield no longer triggers failure retries; bounded reconciliation (1→3→8 ticks).
 - **Restore precision**: only restore nodes modified & backed up by HyperServo (avoids stock GKI rc=1).
 - **Link cooldown & stale-task drop**: never falsify `last_applied_hz`; regenerate stale pending link tasks for current profile/Hz.

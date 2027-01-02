@@ -1626,10 +1626,10 @@ while :; do
     _app_hz=$(app_hz_rule "$fg" 2>/dev/null)
     if [ -n "$_app_hz" ]; then
       _eff_hz=$_app_hz
-    elif is_on "$(cfg_get GAME_SF_LOCK 0)"; then
+    elif is_on "$(cfg_get GAME_SF_LOCK 1)"; then
       _rl_scope=$(cfg_get REFRESH_LOCK_SCOPE game)
       if [ "$_rl_scope" = "global" ] || { [ "$REASON" != "burst" ] && [ "$REASON" != "dyn_high" ] && [ "$REASON" != "camera" ] && { [ "$target" = "performance" ] || [ "$target" = "game_sustain" ]; }; }; then
-        _eff_hz=$(num "$(cfg_get PERF_LOCK_HZ 0)")
+        _eff_hz=$(num "$(cfg_get PERF_LOCK_HZ 120)")
       fi
     fi
   fi

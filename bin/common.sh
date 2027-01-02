@@ -652,6 +652,15 @@ warn_always() {
     tail -n 400 "$LOG" > "$LOG.tmp" 2>/dev/null && mv -f "$LOG.tmp" "$LOG"
   fi
 }
+log_yield() {
+  [ "${LOG_ENABLE:-0}" = "1" ] || return 0
+  printf '%s [yield] %s\n' "$(date '+%m-%d %H:%M:%S')" "$*" >> "$LOG" 2>/dev/null
+  sz=$(wc -c < "$LOG" 2>/dev/null)
+  case "$sz" in ''|*[!0-9]*) sz=0 ;; esac
+  if [ "$sz" -gt 262144 ]; then
+    tail -n 400 "$LOG" > "$LOG.tmp" 2>/dev/null && mv -f "$LOG.tmp" "$LOG"
+  fi
+}
 
 # v2.0.12：我方写入记录（用于判断「当前值是否被他人压低」）
 # key 形如 cpu.policy0；值存 kHz 整数
@@ -826,6 +835,7 @@ node_allowed() {
     /sys/block/*) return 0 ;;
     /sys/class/power_supply/*) return 0 ;;
     /sys/class/qcom-battery/*) return 0 ;;
+    /sys/class/xm_power/*) return 0 ;;
     /sys/class/thermal/*) return 0 ;;
     /sys/class/devfreq/*) return 0 ;;
     /sys/class/kgsl/*) return 0 ;;
@@ -1764,7 +1774,7 @@ bypass_and_fastchg_restore() {
   _bf_fail=0
   if [ -f "$RUNDIR/fast_chg.active" ]; then
     _fc_any_fail=0
-    for _fc_node in /sys/class/power_supply/battery/charge_control_limit /sys/class/thermal/thermal_message/sconfig; do
+    for _fc_node in /sys/class/xm_power/charger/charger_thermal/wired_thermal_remove /sys/class/power_supply/battery/charge_control_limit /sys/class/thermal/thermal_message/sconfig /sys/class/power_supply/battery/night_charging /sys/class/qcom-battery/night_charging /sys/class/power_supply/battery/constant_charge_current; do
       [ -f "$_fc_node" ] || continue
       _fc_orig=$(node_orig "$_fc_node" 2>/dev/null) || _fc_orig=''
       case "$_fc_orig" in
@@ -2067,7 +2077,7 @@ restore_all() {
             continue
           fi
           if [ "$_ccur" != "$_cmine" ]; then
-            warn_always "CPU 还原让位: $_pol_id 当前值($_ccur)与本模块记录($_cmine)不一致，保留当前限制"
+            log_yield "原厂优先(正常): $_pol_id 还原时当前上限($_ccur)与上次记录($_cmine)不一致，保持原厂限制"
             mine_del "cpu.$_pol_id"; mine_del "floor.$_pol_id"
             continue
           fi
@@ -2376,7 +2386,7 @@ fence_batt_hot_update() {
     [ -f "$RUNDIR/fence_batt_hot" ] || printf '1\n' > "$RUNDIR/fence_batt_hot" 2>/dev/null
     rm -f "$RUNDIR/fence_batt_hot.state" 2>/dev/null
   fi
-  _fb_tmax=${FENCE_BATT_MAX_C:-42}
+  _fb_tmax=${FENCE_BATT_MAX_C:-45}
   case "$_fb_tmax" in ''|*[!0-9-]*) _fb_tmax=42 ;; esac
   while case "$_fb_tmax" in 0?*) true ;; *) false ;; esac; do _fb_tmax=${_fb_tmax#0}; done
   _fb_bt=${1:-}
@@ -2650,7 +2660,7 @@ ppm_set_max() {
   # 任何不一致都视为系统/其他控制器已接管，绝不覆盖。
   if [ -n "$_psm_mine" ]; then
     if [ "$_psm_cur" != "$_psm_mine" ]; then
-      warn_always "PPM 让位: cluster $_psm_idx 当前值($_psm_cur)与我方上次记录($_psm_mine)不一致，保留当前状态"
+      log_yield "原厂优先(正常): PPM 簇 $_psm_idx 当前上限($_psm_cur)与上次记录($_psm_mine)不一致，保持原厂状态"
       return 2
     fi
   else
@@ -2660,7 +2670,7 @@ ppm_set_max() {
       ''|*[!0-9]*) return 1 ;;
       *)
         if [ "$_psm_cur" -gt 0 ] && [ "$_psm_cur" -lt "$_psm_tgt" ]; then
-          warn_always "PPM 让位: cluster $_psm_idx 当前 $((_psm_cur / 1000))MHz 低于目标 $((_psm_tgt / 1000))MHz，保持原厂限制"
+          log_yield "原厂优先(正常): PPM 簇 $_psm_idx 系统当前 $((_psm_cur / 1000))MHz 低于目标 $((_psm_tgt / 1000))MHz，保持原厂限制"
           return 2
         fi
         ;;
@@ -2722,7 +2732,7 @@ ppm_restore_max() {
   fi
   _ppm_available_clear
   if [ "$_prm_cur" != "$_prm_mine" ]; then
-    warn_always "PPM 恢复让位: cluster $_prm_idx 当前($_prm_cur)与我方记录($_prm_mine)不一致，保留当前状态"
+    log_yield "原厂优先(正常): PPM 簇 $_prm_idx 恢复时当前($_prm_cur)与上次记录($_prm_mine)不一致，保持原厂状态"
     mine_del "ppm.$_prm_idx"
     return 0
   fi

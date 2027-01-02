@@ -41,6 +41,18 @@ impl DaemonLock {
                     owner_pid.unwrap_or(0)
                 ));
             }
+            // Prevent concurrent startup race where another daemon just mkdir'd lock_dir
+            // and has not written its pid file yet (<3s old).
+            if owner_pid.is_none() {
+                if let Ok(age) = fs::metadata(&lock_dir)
+                    .and_then(|m| m.modified())
+                    .and_then(|t| SystemTime::now().duration_since(t).map_err(std::io::Error::other))
+                {
+                    if age < Duration::from_secs(3) {
+                        return Err("daemon startup already in progress".to_string());
+                    }
+                }
+            }
             let _ = fs::remove_dir_all(&lock_dir);
             fs::create_dir(&lock_dir)
                 .map_err(|e| format!("failed to acquire scened.lock: {}", e))?;
@@ -381,7 +393,11 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
         ctx.warn_always(&format!("config.cfg 含未知配置键(已忽略): {}", cfg.unknown_keys.join(", ")));
     }
     for w in &cfg.config_warnings {
-        ctx.warn_always(&format!("配置校验: {}", w));
+        if w.starts_with("FENCE_BATT_MAX_C(") {
+            ctx.log_module("info", &format!("温控策略提示: {}", w));
+        } else {
+            ctx.warn_always(&format!("配置校验: {}", w));
+        }
     }
     let mut cfg_mtime = file_mtime(&ctx.cfg_path());
     let mut rules_mtime = file_mtime(&ctx.app_cfg_path());
@@ -404,6 +420,7 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
     let mut power = PowerController::default();
     let mut apply_tracker = ApplyRetryTracker::default();
     let mut shell_link = ShellLinkTracker::default();
+    let mut prev_global_sf = false;
     let mut ticks_since_apply: u32 = 0;
     let mut screen_off_since: Option<u64> = None;
     let mut was_screen_on: bool = sensor::read_screen_on();
@@ -567,6 +584,15 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
 
         let is_game_now = decision.is_game();
         power.tick_fast_chg(&ctx, &cfg, plugged, screen_on, battery_pct, t_batt, is_game_now);
+        power.tick_dev_thermal_sconfig(
+            &ctx,
+            &cfg,
+            is_game_now,
+            decision.target,
+            t_valid,
+            t_cpu,
+            t_batt,
+        );
 
         let (fg_rule, cur_app_hz) = if snap.fg_pkg.is_empty() {
             (None, None)
@@ -576,14 +602,41 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
                 None => (None, None),
             }
         };
-        let app_hz_transition = shell_link.observe_hz(cur_app_hz, force_reapply);
+        // Preserve refresh fence when game steps down to Balanced on game_heat
+        let eff_link_hz = if decision.reason == "game_heat"
+            && cur_app_hz.is_none()
+            && cfg.game_sf_lock
+            && cfg.perf_lock_hz >= 60
+        {
+            Some(cfg.perf_lock_hz as u32)
+        } else {
+            cur_app_hz
+        };
+        let app_hz_transition = shell_link.observe_hz(eff_link_hz, force_reapply);
+        let dev_therm_reassert = cfg.dev_mode
+            && cfg.dev_therm_enable
+            && is_game_now
+            && decision.target == Profile::Performance
+            && topo.ok
+            && topo.policies.iter().any(|pol| {
+                sysfs::read_u64(pol.path.join("scaling_max_freq"))
+                    .map(|cur| cur > 0 && cur < pol.hw_max_khz)
+                    .unwrap_or(false)
+            });
         let is_periodic_reapply = ticks_since_apply >= cfg.reapply_ticks.max(1);
         let need_apply = apply_tracker.should_apply(
             decision.target,
-            force_reapply,
+            force_reapply || dev_therm_reassert,
             is_periodic_reapply,
         );
 
+        let global_sf_active = screen_on
+            && cfg.game_sf_lock
+            && cfg.perf_lock_hz >= 60
+            && cfg.refresh_lock_scope == "global"
+            && decision.target != Profile::DeepSleep;
+        let global_sf_transition = global_sf_active != prev_global_sf;
+        prev_global_sf = global_sf_active;
         let mut link_attempted_this_tick = false;
         let run_shell_link = |prof: Profile, hz: Option<u32>| -> ShellLinkExec {
             let ctl = ctx.modroot.join("bin").join("ctl.sh");
@@ -700,20 +753,21 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
                 let in_game_profile = matches!(
                     decision.target,
                     Profile::Performance | Profile::GameSustain
-                );
+                ) || decision.reason == "game_heat";
                 let involves_game_or_deep = matches!(
                     prev_applied,
                     Some(Profile::Performance | Profile::GameSustain | Profile::DeepSleep)
                 ) || in_game_profile
                     || decision.target == Profile::DeepSleep;
                 let need_shell_link = force_reapply
-                    || (changed && (involves_game_or_deep || cfg.refresh_enable))
-                    || (is_periodic_reapply && in_game_profile)
-                    || app_hz_transition;
+                    || (changed && (involves_game_or_deep || cfg.refresh_enable || global_sf_active))
+                    || (is_periodic_reapply && (in_game_profile || global_sf_active))
+                    || app_hz_transition
+                    || global_sf_transition;
                 if need_shell_link {
-                    let res = run_shell_link(decision.target, cur_app_hz);
+                    let res = run_shell_link(decision.target, eff_link_hz);
                     link_attempted_this_tick = true;
-                    handle_shell_link_exec(&mut shell_link, decision.target, cur_app_hz, res);
+                    handle_shell_link_exec(&mut shell_link, decision.target, eff_link_hz, res);
                 }
             } else {
                 ticks_since_apply = ticks_since_apply.saturating_add(1);
@@ -734,10 +788,10 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
         }
 
         if !link_attempted_this_tick {
-            let link_req = if app_hz_transition {
-                Some((decision.target, cur_app_hz))
+            let link_req = if app_hz_transition || global_sf_transition {
+                Some((decision.target, eff_link_hz))
             } else {
-                shell_link.resolve_pending_retry(decision.target, cur_app_hz)
+                shell_link.resolve_pending_retry(decision.target, eff_link_hz)
             };
             if let Some((link_prof, link_hz)) = link_req {
                 let res = run_shell_link(link_prof, link_hz);
@@ -785,8 +839,22 @@ pub fn run_daemon(mut ctx: GuardContext) -> i32 {
             locked,
         );
 
+        let game_thermal_watch = is_game
+            && ((t_valid && t_cpu >= cfg.hard_thermal_game_c - 6)
+                || (t_batt >= 0 && t_batt >= cfg.game_batt_sustain_c - 2));
+        let dev_therm_watch = cfg.dev_mode
+            && cfg.dev_therm_enable
+            && is_game
+            && decision.target == Profile::Performance;
+        let fast_chg_watch = power.fast_chg_active && !power.fast_chg_hot;
         let poll_s: u64 = if screen_on {
-            cfg.poll_screen_on.max(3) as u64
+            if game_thermal_watch || dev_therm_watch || fast_chg_watch {
+                (cfg.poll_screen_on.max(3) as u64).min(5)
+            } else {
+                cfg.poll_screen_on.max(3) as u64
+            }
+        } else if fast_chg_watch {
+            5
         } else if decision.target == Profile::DeepSleep {
             120
         } else {

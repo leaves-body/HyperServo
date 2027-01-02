@@ -114,9 +114,10 @@ fn cap_policy(
     pct: u8,
     floor_khz: u64,
     allow_stale_unlock: bool,
+    dev_override: bool,
 ) -> CapResult {
     if pct >= 100 {
-        return if release_policy_cap(ctx, pol, allow_stale_unlock) {
+        return if release_policy_cap(ctx, pol, allow_stale_unlock, dev_override) {
             CapResult::Applied
         } else {
             CapResult::Failed
@@ -158,16 +159,15 @@ fn cap_policy(
     }
 
     // Strict OEM thermal yield: never raise above an OEM-lowered cap that we do not own.
-    if cur > 0 && cur < target && mine != Some(cur) {
+    if cur > 0 && cur < target && mine != Some(cur) && !dev_override {
         let is_xres = sysfs::read_trim(pol.path.join("scaling_governor"))
             .map(|g| g.eq_ignore_ascii_case("xres"))
             .unwrap_or(false);
         if !is_xres {
-            ctx.warn_always(&format!(
-                "CPU 让位: {} 当前 {}MHz 非我方记录({})且低于目标 {}MHz，保持原厂限制",
+            ctx.log_yield(&format!(
+                "原厂优先(正常): {} 系统当前上限 {}MHz 低于模块目标 {}MHz，保持原厂限制",
                 pol.name,
                 cur / 1000,
-                mine.map(|v| v.to_string()).unwrap_or_else(|| "无".into()),
                 target / 1000
             ));
         }
@@ -190,7 +190,7 @@ fn cap_policy(
         }
         WriteOutcome::Failed => {
             ctx.warn_always(&format!(
-                "CPU 让位: {} 节点不可写/受系统保护，保持当前上限 {}MHz",
+                "CPU 节点不可写/受系统保护({}): 当前上限 {}MHz，请排查是否与其他调度或温控模块冲突",
                 pol.name,
                 cur / 1000
             ));
@@ -199,7 +199,12 @@ fn cap_policy(
     }
 }
 
-fn release_policy_cap(ctx: &GuardContext, pol: &CpuPolicy, allow_stale_unlock: bool) -> bool {
+fn release_policy_cap(
+    ctx: &GuardContext,
+    pol: &CpuPolicy,
+    allow_stale_unlock: bool,
+    dev_override: bool,
+) -> bool {
     let mkey = format!("cpu.{}", pol.name);
     let fkey = format!("floor.{}", pol.name);
     let max_node = pol.path.join("scaling_max_freq");
@@ -209,6 +214,7 @@ fn release_policy_cap(ctx: &GuardContext, pol: &CpuPolicy, allow_stale_unlock: b
     let hwmax = pol.hw_max_khz;
     let mine = ctx.mine_get(&mkey);
 
+    if !dev_override {
     if let Some(mval) = mine {
         match cur {
             Some(cval) if cval < mval => {
@@ -216,9 +222,9 @@ fn release_policy_cap(ctx: &GuardContext, pol: &CpuPolicy, allow_stale_unlock: b
                     .map(|g| g.eq_ignore_ascii_case("xres"))
                     .unwrap_or(false);
                 if !is_xres {
-                    ctx.warn_always(&format!(
-                        "放宽让位: {} 当前({})低于我方记录({})，原厂温控限制优先",
-                        pol.name, cval, mval
+                    ctx.log_yield(&format!(
+                        "原厂优先(正常): {} 放宽时系统上限 {}MHz 低于上次记录 {}MHz，保持原厂限制",
+                        pol.name, cval / 1000, mval / 1000
                     ));
                 }
                 ctx.mine_del(&mkey);
@@ -226,9 +232,9 @@ fn release_policy_cap(ctx: &GuardContext, pol: &CpuPolicy, allow_stale_unlock: b
                 return true;
             }
             None => {
-                ctx.warn_always(&format!(
-                    "放宽让位: {} 当前(不可读)与我方记录({})不一致，原厂限制优先",
-                    pol.name, mval
+                ctx.log_yield(&format!(
+                    "原厂优先(正常): {} 当前上限暂不可读，保持当前状态",
+                    pol.name
                 ));
                 ctx.mine_del(&mkey);
                 ctx.mine_del(&fkey);
@@ -247,11 +253,15 @@ fn release_policy_cap(ctx: &GuardContext, pol: &CpuPolicy, allow_stale_unlock: b
             return true;
         }
     }
+    }
 
-    let mut target = ctx
-        .node_orig(&max_path)
-        .and_then(|s| s.parse::<u64>().ok())
-        .unwrap_or(hwmax);
+    let mut target = if dev_override && hwmax > 0 {
+        hwmax
+    } else {
+        ctx.node_orig(&max_path)
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(hwmax)
+    };
     if hwmax > 0 && target > hwmax {
         target = hwmax;
     }
@@ -308,7 +318,7 @@ fn uclamp_write(ctx: &GuardContext, path: &Path, val: &str) {
 
 fn apply_uclamp(ctx: &GuardContext, p: Profile, ultra: bool) {
     let (tmin, bmax, boost, lat, sbmax) = match p {
-        Profile::GameSustain => ("48", "60", "5", "1", "80"),
+        Profile::GameSustain => ("15", "60", "0", "1", "80"),
         Profile::Balanced => ("8", "50", "0", "1", "75"),
         Profile::DeepSleep => ("0", "10", "0", "0", "20"),
         Profile::Powersave => {
@@ -318,7 +328,7 @@ fn apply_uclamp(ctx: &GuardContext, p: Profile, ultra: bool) {
                 ("0", "30", "0", "1", "50")
             }
         }
-        Profile::Performance | Profile::Auto => ("64", "max", "15", "1", "max"),
+        Profile::Performance | Profile::Auto => ("25", "max", "5", "1", "max"),
     };
 
     for base in ["/dev/cpuctl", "/dev/cpuctl_ksu"] {
@@ -693,7 +703,7 @@ fn gpu_opp_top_mhz() -> Option<u64> {
     None
 }
 
-fn apply_gpu_profile(ctx: &GuardContext, cfg: &Config, p: Profile, allow_stale_unlock: bool) -> bool {
+fn apply_gpu_profile(ctx: &GuardContext, cfg: &Config, p: Profile, allow_stale_unlock: bool, dev_override: bool) -> bool {
     let mine = ctx.mine_get("gpu.max");
     let has_state = ctx.gpu_state_path().exists();
 
@@ -716,11 +726,11 @@ fn apply_gpu_profile(ctx: &GuardContext, cfg: &Config, p: Profile, allow_stale_u
 
     // Zero-fork OEM yield check: avoids 2-3s `sh gpu.sh` fork whenever OEM thermal
     // already holds GPU lower than our target (or modified our cap).
-    if let Some(cur_cap) = gpu_read_cap_mhz() {
+    if !dev_override { if let Some(cur_cap) = gpu_read_cap_mhz() {
         if let Some(m) = mine {
             if cur_cap != m && !(p == Profile::Performance && allow_stale_unlock) {
-                ctx.warn_always(&format!(
-                    "GPU 让位: 当前上限 {}MHz 与我方记录 {}MHz 不一致，保留当前状态",
+                ctx.log_yield(&format!(
+                    "原厂优先(正常): GPU 系统上限 {}MHz 与上次记录 {}MHz 不一致，保持原厂状态",
                     cur_cap, m
                 ));
                 return true;
@@ -742,8 +752,8 @@ fn apply_gpu_profile(ctx: &GuardContext, cfg: &Config, p: Profile, allow_stale_u
                 if let Some(top) = gpu_opp_top_mhz() {
                     let est_target = (top * pct as u64) / 100;
                     if cur_cap < est_target {
-                        ctx.warn_always(&format!(
-                            "GPU 让位: 当前上限 {}MHz 低于目标约 {}MHz 且非我方记录，保持原厂限制",
+                        ctx.log_yield(&format!(
+                            "原厂优先(正常): GPU 系统上限 {}MHz 低于目标约 {}MHz，保持原厂限制",
                             cur_cap, est_target
                         ));
                         return true;
@@ -751,8 +761,8 @@ fn apply_gpu_profile(ctx: &GuardContext, cfg: &Config, p: Profile, allow_stale_u
                 }
             } else if p == Profile::Performance && cfg.gpu_game_max_mhz > 0 {
                 if cur_cap < cfg.gpu_game_max_mhz as u64 {
-                    ctx.warn_always(&format!(
-                        "GPU 让位: 当前上限 {}MHz 低于目标 {}MHz 且非我方记录，保持原厂限制",
+                    ctx.log_yield(&format!(
+                        "原厂优先(正常): GPU 系统上限 {}MHz 低于目标 {}MHz，保持原厂限制",
                         cur_cap, cfg.gpu_game_max_mhz
                     ));
                     return true;
@@ -761,6 +771,7 @@ fn apply_gpu_profile(ctx: &GuardContext, cfg: &Config, p: Profile, allow_stale_u
         }
     }
 
+    }
     let gpush = ctx.modroot.join("bin").join("gpu.sh");
     if gpush.exists() {
         let fail_flag = ctx.rundir.join("gpu.fail_boot");
@@ -776,14 +787,15 @@ fn apply_gpu_profile(ctx: &GuardContext, cfg: &Config, p: Profile, allow_stale_u
             .arg("apply")
             .arg(p.as_str())
             .env("HYPERSERVO_ROOT", &ctx.modroot)
+            .env("HYPERSERVO_DEV_THERM_OVERRIDE", if dev_override { "1" } else { "0" })
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
         if !ok {
             let _ = fs::write(&fail_flag, format!("{}
 ", cur_boot));
-            ctx.warn_always(&format!(
-                "GPU 限频节点受内核保护或只读（apply {}），本次开机内已自动静默让位，不影响 CPU 调度",
+            ctx.log_yield(&format!(
+                "原厂优先(正常): GPU 限频节点受内核保护或只读（apply {}），本次开机已自动静默让位，不影响 CPU 调度",
                 p.as_str()
             ));
             return true;
@@ -1123,6 +1135,7 @@ fn apply_profile_inner(
         raw_profile
     };
     let ultra = cfg.powersave_ultra && p == Profile::Powersave;
+    let dev_therm_override = cfg.dev_mode && cfg.dev_therm_enable;
     let floor_exempt = p == Profile::DeepSleep || ultra;
 
     let topo = sensor::discover_cpu_topology(&ctx.cpubase);
@@ -1200,7 +1213,7 @@ fn apply_profile_inner(
                     }
                 }
             }
-            match cap_policy(ctx, pol, pct, eff_floor, allow_stale_unlock) {
+            match cap_policy(ctx, pol, pct, eff_floor, allow_stale_unlock, dev_therm_override) {
                 CapResult::Applied => cpu_applied += 1,
                 CapResult::Yielded => cpu_yielded += 1,
                 CapResult::Failed => cpu_failed += 1,
@@ -1232,7 +1245,7 @@ fn apply_profile_inner(
             format!("ok|{}MHz", mx / 1000)
         } else if mx > 0 {
             let cmine = ctx.mine_get(&format!("cpu.{}", eff.name));
-            if cmine.map(|m| mx >= m).unwrap_or(false) {
+            if dev_therm_override || cmine.map(|m| mx >= m).unwrap_or(false) {
                 let path = eff.path.join("scaling_max_freq");
                 ctx.write_node(&path.to_string_lossy(), &fkhz.to_string());
                 let got = sysfs::read_u64(&path).unwrap_or(0);
@@ -1244,8 +1257,8 @@ fn apply_profile_inner(
                     format!("mismatch|want={}MHz,got={}MHz", fkhz / 1000, got / 1000)
                 }
             } else {
-                ctx.warn_always(&format!(
-                    "A720 地板让位: {} 当前 {}MHz 低于地板 {}MHz，原厂限制优先",
+                ctx.log_yield(&format!(
+                    "原厂优先(正常): {} 当前上限 {}MHz 低于地板 {}MHz，保持原厂限制",
                     eff.name,
                     mx / 1000,
                     fkhz / 1000
@@ -1265,7 +1278,7 @@ fn apply_profile_inner(
         apply_cpuset(ctx, cfg, &topo, p);
         apply_vm_and_io(ctx, cfg, p);
         apply_mtk_game_nodes(ctx, cfg, p, &mut nodes_lines);
-        if !apply_gpu_profile(ctx, cfg, p, allow_stale_unlock) {
+        if !apply_gpu_profile(ctx, cfg, p, allow_stale_unlock, dev_therm_override) {
             aux_failed = true;
         }
         if !apply_vendor_extras(ctx, cfg, p) {
@@ -1488,6 +1501,38 @@ mod tests {
             Some(1_200_000),
             "OEM throttling below our cap must still yield"
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dev_thermal_override_lifts_oem_cap_when_enabled() {
+        let (dir, ctx) = setup_mock_soc("dev_therm_ovr");
+        let mut cfg = Config::default();
+        cfg.dev_mode = true;
+        cfg.dev_therm_enable = true;
+
+        // Simulate OEM thermal capping policy0 to 900MHz and policy7 to 1800MHz
+        fs::write(ctx.cpubase.join("policy0/scaling_max_freq"), "900000\n").unwrap();
+        fs::write(ctx.cpubase.join("policy7/scaling_max_freq"), "1800000\n").unwrap();
+
+        // With DEV_MODE=1 && DEV_THERM_ENABLE=1, Performance lifts both to hardware max
+        assert!(apply_profile_with_thermal(&ctx, &cfg, Profile::Performance, true, false));
+        assert_eq!(
+            sysfs::read_u64(ctx.cpubase.join("policy0/scaling_max_freq")),
+            Some(2_000_000),
+            "dev thermal override must lift OEM cap on policy0 to hwmax"
+        );
+        assert_eq!(
+            sysfs::read_u64(ctx.cpubase.join("policy7/scaling_max_freq")),
+            Some(3_400_000),
+            "dev thermal override must lift OEM cap on policy7 to hwmax"
+        );
+
+        // And Balanced lifts OEM cap to target pct rather than yielding
+        fs::write(ctx.cpubase.join("policy0/scaling_max_freq"), "900000\n").unwrap();
+        assert!(apply_profile(&ctx, &cfg, Profile::Balanced, true));
+        let got0 = sysfs::read_u64(ctx.cpubase.join("policy0/scaling_max_freq")).unwrap();
+        assert!(got0 > 900_000, "dev thermal override must lift policy0 above OEM 900MHz, got {}", got0);
         let _ = fs::remove_dir_all(&dir);
     }
 }

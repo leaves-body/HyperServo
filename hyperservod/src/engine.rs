@@ -75,7 +75,7 @@ pub struct Decision {
 
 impl Decision {
     pub fn is_game(&self) -> bool {
-        matches!(self.reason, "game" | "game_hold" | "game_sustain")
+        matches!(self.reason, "game" | "game_hold" | "game_sustain" | "game_heat")
             || self.target == Profile::GameSustain
     }
 }
@@ -100,7 +100,9 @@ pub struct DynamicEngine {
     pub hard_thermal_all_hit: bool,
     pub hard_thermal_daily_hit: bool,
     pub hard_thermal_game_hit: bool,
+    pub hard_thermal_game_hits: u32,
     pub game_sustain_hit: bool,
+    pub game_sustain_hits: u32,
     pub chg_hot_hit: bool,
     pub chg_game_hot_hit: bool,
     pub tier_changed_at: u64,
@@ -128,7 +130,9 @@ impl Default for DynamicEngine {
             hard_thermal_all_hit: false,
             hard_thermal_daily_hit: false,
             hard_thermal_game_hit: false,
+            hard_thermal_game_hits: 0,
             game_sustain_hit: false,
+            game_sustain_hits: 0,
             chg_hot_hit: false,
             chg_game_hot_hit: false,
             tier_changed_at: 0,
@@ -155,7 +159,9 @@ impl DynamicEngine {
         self.hard_thermal_all_hit = false;
         self.hard_thermal_daily_hit = false;
         self.hard_thermal_game_hit = false;
+        self.hard_thermal_game_hits = 0;
         self.game_sustain_hit = false;
+        self.game_sustain_hits = 0;
         self.chg_hot_hit = false;
         self.chg_game_hot_hit = false;
         self.tier_changed_at = 0;
@@ -165,21 +171,26 @@ impl DynamicEngine {
     fn eval_game_sustain(&mut self, cfg: &Config, snap: &TelemetrySnapshot) -> bool {
         if !cfg.game_sustain_enable {
             self.game_sustain_hit = false;
+            self.game_sustain_hits = 0;
             return false;
         }
         let cpu_sustain_c = (cfg.hard_thermal_game_c - 4).max(cfg.thermal_guard_c + 4);
-        let batt_sustain_c = if snap.plugged {
+        let batt_sustain_c = if snap.plugged && cfg.fence_batt_max_c > 0 {
             cfg.game_batt_sustain_c.min(cfg.fence_batt_max_c.max(42))
         } else {
-            cfg.game_batt_sustain_c.min(43)
+            cfg.game_batt_sustain_c
         };
         let cpu_hot = snap.t_valid && snap.t_cpu >= cpu_sustain_c;
         let batt_hot = snap.t_batt_valid && snap.t_batt >= batt_sustain_c;
         if cpu_hot || batt_hot {
-            self.game_sustain_hit = true;
+            self.game_sustain_hits = self.game_sustain_hits.saturating_add(1);
+            if self.game_sustain_hits >= 2 {
+                self.game_sustain_hit = true;
+            }
         } else {
+            self.game_sustain_hits = 0;
             let cpu_cool = !snap.t_valid || snap.t_cpu <= cpu_sustain_c - HARD_THERMAL_HYST_C;
-            let batt_cool = !snap.t_batt_valid || snap.t_batt <= batt_sustain_c - BATT_THERMAL_HYST_C;
+            let batt_cool = !snap.t_batt_valid || snap.t_batt <= batt_sustain_c - (BATT_THERMAL_HYST_C + 1);
             if cpu_cool && batt_cool {
                 self.game_sustain_hit = false;
             }
@@ -247,9 +258,15 @@ impl DynamicEngine {
         // prevents an 86C daily latch from leaking into a game at 88C when HARD_THERMAL_GAME_C=90C)
         if snap.t_valid {
             if snap.t_cpu >= cfg.hard_thermal_game_c {
-                self.hard_thermal_game_hit = true;
-            } else if snap.t_cpu <= cfg.hard_thermal_game_c - HARD_THERMAL_HYST_C {
-                self.hard_thermal_game_hit = false;
+                self.hard_thermal_game_hits = self.hard_thermal_game_hits.saturating_add(1);
+                if self.hard_thermal_game_hits >= 2 {
+                    self.hard_thermal_game_hit = true;
+                }
+            } else {
+                self.hard_thermal_game_hits = 0;
+                if snap.t_cpu <= cfg.hard_thermal_game_c - HARD_THERMAL_HYST_C {
+                    self.hard_thermal_game_hit = false;
+                }
             }
             if snap.t_cpu >= cfg.hard_thermal_c {
                 self.hard_thermal_daily_hit = true;
@@ -259,7 +276,7 @@ impl DynamicEngine {
             if is_game_ctx {
                 if self.hard_thermal_game_hit {
                     return Decision {
-                        target: Profile::Powersave,
+                        target: Profile::Balanced,
                         reason: "game_heat",
                     };
                 }
@@ -272,11 +289,15 @@ impl DynamicEngine {
         }
 
         // Charging-while-gaming hard battery thermal guard (CHG_THERMAL_GAME_C, 2C hysteresis)
+        if !snap.plugged
+            || cfg.chg_thermal_game_c <= 0
+            || (snap.t_batt_valid && snap.t_batt <= cfg.chg_thermal_game_c - BATT_THERMAL_HYST_C)
+        {
+            self.chg_game_hot_hit = false;
+        }
         if is_game_ctx && snap.plugged && cfg.chg_thermal_game_c > 0 && snap.t_batt_valid {
             if snap.t_batt >= cfg.chg_thermal_game_c {
                 self.chg_game_hot_hit = true;
-            } else if snap.t_batt <= cfg.chg_thermal_game_c - BATT_THERMAL_HYST_C {
-                self.chg_game_hot_hit = false;
             }
             if self.chg_game_hot_hit {
                 return Decision {
@@ -284,8 +305,6 @@ impl DynamicEngine {
                     reason: "game_chg_hot",
                 };
             }
-        } else if !snap.plugged {
-            self.chg_game_hot_hit = false;
         }
 
         // 5) Per-app explicit rule / game boost + GAME_STICKY_S 粘滞保持 (3-stage progressive GameSustain)
@@ -334,6 +353,7 @@ impl DynamicEngine {
             };
         }
         self.game_sustain_hit = false;
+        self.game_sustain_hits = 0;
 
         // Update screen-on smart state machine counters
         self.update_dynamic_state(cfg, snap);
@@ -744,8 +764,11 @@ mod tests {
         // Must NOT drop to powersave(hot); should smoothly enter GameSustain keeping 120Hz fence.
         let mut s2 = snap("com.tencent.mobileqq", 90, 80, 5, 1010);
         s2.t_cpu = 88;
-        s2.t_batt = 42;
+        s2.t_batt = 45;
         s2.plugged = true;
+        // 1st hot tick is debounced (stays Performance)
+        assert_eq!(eng.tick(&cfg, &rules, &s2).target, Profile::Performance);
+        s2.now_sec = 1013;
         let d2 = eng.tick(&cfg, &rules, &s2);
         assert_eq!(d2.target, Profile::GameSustain);
         assert_eq!(d2.reason, "game_thermal");
@@ -759,14 +782,21 @@ mod tests {
         let mut eng = DynamicEngine::default();
         let mut s = snap("com.tencent.tmgp.sgame", 90, 95, 6, 1000);
         s.t_cpu = 90;
-        assert_eq!(eng.tick(&cfg, &rules, &s).reason, "game_heat");
+        // 1st tick debounced, 2nd consecutive tick latches game_heat (Balanced, not cliff Powersave)
+        assert_eq!(eng.tick(&cfg, &rules, &s).reason, "game");
+        s.now_sec = 1003;
+        let d_hot = eng.tick(&cfg, &rules, &s);
+        assert_eq!(d_hot.reason, "game_heat");
+        assert_eq!(d_hot.target, Profile::Balanced);
         // 88C is still within 3C hysteresis band -> remains game_heat
         s.t_cpu = 88;
         s.now_sec = 1005;
         assert_eq!(eng.tick(&cfg, &rules, &s).reason, "game_heat");
-        // 87C (90 - 3) exits hard thermal into GameSustain (since 87 >= 86)
+        // 87C (90 - 3) exits hard thermal; after 2 sustain ticks enters GameSustain (since 87 >= 86)
         s.t_cpu = 87;
         s.now_sec = 1010;
+        let _ = eng.tick(&cfg, &rules, &s);
+        s.now_sec = 1013;
         assert_eq!(eng.tick(&cfg, &rules, &s).target, Profile::GameSustain);
         // 82C exits GameSustain back to full Performance
         s.t_cpu = 82;
@@ -883,9 +913,17 @@ mod tests {
         let mut eng = DynamicEngine::default();
         let mut s = snap("com.tencent.tmgp.sgame", 90, 99, 8, 100);
         s.t_cpu = 92;
+        assert_eq!(eng.tick(&cfg, &rules, &s).target, Profile::Performance);
+        s.now_sec = 103;
         let d = eng.tick(&cfg, &rules, &s);
-        assert_eq!(d.target, Profile::Powersave);
+        assert_eq!(d.target, Profile::Balanced);
         assert_eq!(d.reason, "game_heat");
+        // Extreme 100C hard_thermal_all_c still forces immediate Powersave
+        s.t_cpu = 100;
+        s.now_sec = 106;
+        let d_all = eng.tick(&cfg, &rules, &s);
+        assert_eq!(d_all.target, Profile::Powersave);
+        assert_eq!(d_all.reason, "hotall");
     }
 
     #[test]
@@ -934,6 +972,8 @@ mod tests {
         // User launches Honor of Kings at 88C (< 90C game hard limit): must NOT be stuck in game_heat
         let mut s2 = snap("com.tencent.tmgp.sgame", 85, 80, 5, 105);
         s2.t_cpu = 88;
+        assert_eq!(eng.tick(&cfg, &rules, &s2).target, Profile::Performance);
+        s2.now_sec = 108;
         let d2 = eng.tick(&cfg, &rules, &s2);
         assert_eq!(d2.target, Profile::GameSustain);
         assert_eq!(d2.reason, "game_thermal");

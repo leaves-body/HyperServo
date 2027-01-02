@@ -15,6 +15,7 @@ const ALLOWED_PREFIXES: &[&str] = &[
     "/sys/block/",
     "/sys/class/power_supply/",
     "/sys/class/qcom-battery/",
+    "/sys/class/xm_power/",
     "/sys/class/thermal/",
     "/sys/class/devfreq/",
     "/sys/class/kgsl/",
@@ -234,6 +235,7 @@ mod tests {
             None
         ));
         assert!(node_allowed("/proc/gpufreqv2/fix_target_opp_index", None));
+        assert!(node_allowed("/sys/class/xm_power/charger/charger_thermal/wired_thermal_remove", None));
         assert!(!node_allowed("/etc/passwd", None));
         assert!(!node_allowed("/sys/devices/system/cpu/../../etc/passwd", None));
         assert!(node_allowed("/tmp/hs_test/policy0/scaling_max_freq", Some("/tmp/hs_test")));

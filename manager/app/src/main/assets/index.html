@@ -53,7 +53,7 @@
 <main class="page on" id="pg-home">
   <div class="ver-compat" id="verCompatBar">
     <span class="vc-dot"></span>
-    <div class="vc-tx" id="verCompatTxt"><b>本机模块版本偏旧</b>，建议升级至 v3.0.2 或更高以启用完整特性</div>
+    <div class="vc-tx" id="verCompatTxt"><b>本机模块版本偏旧</b>，建议升级至 v3.0.3 或更高以启用完整特性</div>
     <button class="vc-go" id="bVerCompatGo">去更新</button>
     <button class="vc-x" id="bVerCompatClose" aria-label="不再提示">✕</button>
   </div>
@@ -382,7 +382,7 @@
       <button class="sw" id="swGame"></button>
     </div>
     <div class="sw-row">
-      <div class="tx"><b>刷新率锁</b><span>默认跟随系统，被压帧时可锁定目标帧率</span></div>
+      <div class="tx"><b>刷新率锁</b><span>默认游戏/性能档锁定 120 Hz，可按需切换或关闭</span></div>
       <select id="selSfLock" style="flex:none;min-width:112px;padding:7px 10px;font-size:12.5px">
         <option value="0">关闭（跟随）</option>
         <option value="60">锁定 60 Hz</option>
@@ -474,7 +474,7 @@
       <button class="sw" id="swLog"></button>
     </div>
     <div class="upd-row" id="bCheckUpdate" role="button" tabindex="0">
-      <div class="tx"><b style="display:block;font-size:14px;font-weight:700">检查版本更新</b><span id="updRowSub" style="display:block;font-size:11.5px;color:var(--sub);margin-top:2px">客户端 v3.0.2 · 模块读取中</span></div>
+      <div class="tx"><b style="display:block;font-size:14px;font-weight:700">检查版本更新</b><span id="updRowSub" style="display:block;font-size:11.5px;color:var(--sub);margin-top:2px">客户端 v3.0.3 · 模块读取中</span></div>
       <div style="display:flex;align-items:center;gap:6px;flex:none">
         <span class="scan-tag" id="updRowBadge">GitHub</span>
         <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--sub);opacity:.7"><polyline points="9 18 15 12 9 6"/></svg>
@@ -684,7 +684,7 @@
     <div class="upd-ver-card" id="updVerCard">
       <div class="upd-vrow">
         <span class="k">客户端 App</span>
-        <span class="v" id="updAppRow">v3.0.2</span>
+        <span class="v" id="updAppRow">v3.0.3</span>
       </div>
       <div class="upd-vrow" id="updModRowWrap">
         <span class="k">调度模块</span>
@@ -1102,7 +1102,7 @@
         <div class="dev-therm-hero" onclick="devOpenSceneTherm()">
           <div>
             <div style="font-size:16px;font-weight:800" id="devThermLabel">系统默认(default)</div>
-            <div style="font-size:12px;color:var(--sub);margin-top:3px">点击切换 5 档温控配置 · 保留原厂兜底</div>
+            <div style="font-size:12px;color:var(--sub);margin-top:3px">开启后突破原厂保守限频，按所选温度墙接管（保留 100°C 防烧兜底）</div>
           </div>
           <span style="color:var(--sub);font-size:18px">›</span>
         </div>
@@ -1250,7 +1250,7 @@
         <div class="dev-row">
           <div class="dev-mid">
             <div class="dev-t">开启恒温充电加速</div>
-            <div class="dev-d" id="devFastChgDesc">非游戏充电且低于目标温度时，亮屏温和提速、息屏更高放宽温控限流，超温/充满/拔线立即还原</div>
+            <div class="dev-d" id="devFastChgDesc">三层通用自动切换（HyperOS xm_power → sconfig/ccl → 通用电流提速），低于目标温度提速，超温/充满/拔线立即还原</div>
           </div>
           <button class="sw" id="devSwFastChg" onclick="devToggleSw('devSwFastChg')"></button>
         </div>

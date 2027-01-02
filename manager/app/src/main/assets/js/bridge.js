@@ -1,7 +1,7 @@
 /* HyperServo Bridge, Toast, Theme & Tab Navigation */
 var CTL = 'sh /data/adb/modules/hyperservo/bin/ctl.sh ';
 var bridge = window.ksu || window.KernelSU || window.KsuJSI || null;
-var MIN_REC_MOD_VER = '3.0.2';
+var MIN_REC_MOD_VER = '3.0.3';
 var APP_MIN_API_VER = 2;
 var APP_MAX_API_VER = 2;
 var bridgeOK = !!(bridge && typeof bridge.exec === 'function');
@@ -121,17 +121,19 @@ window.sgApplyHwCaps = function (d) {
     window._sgDispMaxHz = maxHz;
     var sfSel = document.getElementById('selSfLock');
     if (sfSel && sfSel.options) {
+      var floorHz = Math.max(maxHz, 144);
       for (var si = 0; si < sfSel.options.length; si++) {
         var ov = Number(sfSel.options[si].value) || 0;
-        var over = (ov > 0 && ov > maxHz);
+        var over = (ov > 0 && ov > floorHz);
         sfSel.options[si].hidden = over;
         sfSel.options[si].disabled = over;
       }
     }
     var hzBtns = document.querySelectorAll('[data-rehz]');
+    var btnFloorHz = Math.max(maxHz, 144);
     for (var hi = 0; hi < hzBtns.length; hi++) {
       var hv = Number(hzBtns[hi].getAttribute('data-rehz')) || 0;
-      if (hv > 0) hzBtns[hi].style.display = (hv <= maxHz) ? '' : 'none';
+      if (hv > 0) hzBtns[hi].style.display = (hv <= btnFloorHz) ? '' : 'none';
     }
   }
   if (caps) {
@@ -211,7 +213,7 @@ window.sgApplyHwCaps = function (d) {
       }
     };
     var hideEl = function (id) { var el = document.getElementById(id); if (el) el.style.display = 'none'; };
-    var hasFastChg = (caps.sconfig !== 0) || (caps.ccl !== 0);
+    var hasFastChg = (caps.xm_power === 1) || (caps.sconfig !== 0) || (caps.ccl !== 0) || (caps.chg_univ === 1);
     var hasChgLim = (caps.bypass !== 0);
     var hasMtk = (caps.mtk !== 0);
     var hasQcomGpu = (caps.qcom_gpu !== 0);
@@ -226,7 +228,7 @@ window.sgApplyHwCaps = function (d) {
     setCompat('devRowJoyose', caps.joyose !== 0, '.dev-t', '当前系统未检测到小米 Joyose 组件（com.xiaomi.joyose），无需压制。');
     setCompat('devCpusetWrap', caps.cpuset !== 0, '.hw-title', '当前内核未开放 /dev/cpuset/system-background/cpus 写入权限，无法自定义后台绑核。');
     setCompat('devUpRateWrap', caps.uprate !== 0, '.hw-title', '当前 CPU 调速器未提供可写的 up_rate_limit_us 节点，无法调节省电升频迟滞。');
-    setCompat('devFastChgWrap', hasFastChg, '.dev-t', '当前机型未检测到温控快充节点（sconfig / charge_control_limit），无法在温控闭环下提速充电。');
+    setCompat('devFastChgWrap', hasFastChg, '.dev-t', '当前机型未检测到可用的快充控制节点（xm_power / sconfig / charge_control_limit / 通用电流节点），无法在温控闭环下提速充电。');
     setCompat('devChgLimitWrap', hasChgLim, '.hw-title', '当前机型未检测到可用的停充控制节点（input_suspend / charge_disable 等），无法在指定电量暂停充电。');
     setCompat('devMenuChg', hasFastChg || hasChgLim, '.dev-t', '当前机型同时缺少温控快充节点与停充控制节点，充电管理子项均不可用。');
     setCompat('devRowSpeedMode', caps.miui !== 0, '.dev-t', '未检测到 HyperOS / MIUI 系统属性，原生性能模式联动仅支持小米系系统。');
@@ -334,8 +336,8 @@ window.sgApplyHwCaps = function (d) {
     if (hLbl) hLbl.textContent = (caps.ddr !== 0 || caps.qcom_bus !== 0) ? 'HyperOS 与内存总线联动' : 'HyperOS 系统联动';
     var fcD = document.getElementById('devFastChgDesc');
     if (fcD) fcD.textContent = hasFastChg
-      ? '非游戏充电且低于目标温度时，亮屏温和提速、息屏更高放宽温控限流，超温/充满/拔线立即还原'
-      : '当前机型未检测到温控快充节点（sconfig / charge_control_limit），无法开启';
+      ? '三层通用自动切换（HyperOS xm_power → sconfig/ccl → 通用电流提速），低于目标温度提速，超温/充满/拔线立即还原'
+      : '当前机型未检测到可用的快充控制节点（xm_power / sconfig / charge_control_limit / 通用电流节点），无法开启';
     if (typeof syncGpuCtrlUI === 'function') {
       try { syncGpuCtrlUI(); } catch (_e) {}
     }

@@ -341,6 +341,11 @@ impl GuardContext {
         );
     }
 
+    /// Normal OEM-priority yield log (`[yield]`, respects `log_enable`, never alarms user as `[guard]`).
+    pub fn log_yield(&self, msg: &str) {
+        self.log_module("yield", msg);
+    }
+
     pub fn warn_always(&self, msg: &str) {
         let ts = sysfs::format_md_hms(sysfs::now_epoch_sec());
         Self::append_rotated(

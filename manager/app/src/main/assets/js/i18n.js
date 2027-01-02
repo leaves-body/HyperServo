@@ -85,7 +85,7 @@
 
   window.APP_I18N_MAP = {
     '本机模块版本偏旧': { 'en': 'Module version outdated' },
-    '，建议升级至 v3.0.2 或更高以启用完整特性': { 'en': ' — upgrade to v3.0.2 or higher for full features' },
+    '，建议升级至 v3.0.3 或更高以启用完整特性': { 'en': ' — upgrade to v3.0.3 or higher for full features' },
     '去更新': { 'en': 'Update' },
     '运行中': { 'en': 'Active' },
     '读取中…': { 'en': 'Loading…' },
@@ -159,6 +159,7 @@
     'Root 审计': { 'en': 'Root Audit' },
     '全部': { 'en': 'All' },
     '仅告警 / 拦截': { 'en': 'Warn / Block' },
+    '当前无异常告警，调度运行正常': { 'en': 'No warnings — scheduler running normally' },
     '点击「刷新日志」加载内容（需在设置开启记录日志）。': { 'en': 'Tap Refresh to load logs (enable logging in Settings first).' },
     '↓ 回到底部': { 'en': '↓ Bottom' },
     '刷新日志': { 'en': 'Refresh' },
@@ -179,7 +180,7 @@
     '游戏自动加速': { 'en': 'Auto Game Boost' },
     '识别游戏包名自动进入性能档': { 'en': 'Auto-switch to Performance on detected games' },
     '刷新率锁': { 'en': 'Refresh Rate Lock' },
-    '默认跟随系统，被压帧时可锁定目标帧率': { 'en': 'Follows system by default; lock target Hz if capped' },
+    '默认游戏/性能档锁定 120 Hz，可按需切换或关闭': { 'en': 'Locks 120 Hz in games by default; customize or disable' },
     '关闭（跟随）': { 'en': 'Off (System)' },
     '锁定 60 Hz': { 'en': 'Lock 60 Hz' },
     '锁定 90 Hz': { 'en': 'Lock 90 Hz' },

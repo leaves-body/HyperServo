@@ -959,9 +959,9 @@ class MainActivity : Activity() {
         }
 
         private fun appVersionName(): String = try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "3.0.2"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "3.0.3"
         } catch (_: Throwable) {
-            "3.0.2"
+            "3.0.3"
         }
 
         @JavascriptInterface

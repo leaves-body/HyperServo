@@ -1267,8 +1267,12 @@ function renderRichLogView() {
   var fab = document.getElementById('bLogBottom');
   if (plain) plain.textContent = rawLogContent;
   var arr = rawLogContent ? rawLogContent.split(/\r?\n/).filter(Boolean) : [];
+  var isYieldLine = function (line) {
+    return /\[yield\]|原厂优先\(正常\)|(?:CPU|GPU|PPM|A720 地板|放宽) ?让位:(?!.*不可写)/.test(line);
+  };
   var filtered = arr.filter(function (line) {
     if (logFilterMode === 'all') return true;
+    if (isYieldLine(line)) return false;
     return /\[warn\]|\[WARN|\[guard\]|\[CMD_DENY\]|\[CB_DENY\]|\[ORIGIN_DENY\]|ERROR/i.test(line);
   });
   if (cnt) cnt.textContent = '共 ' + filtered.length + ' 条' + (logFilterMode === 'warn' ? '告警' : '');
@@ -1277,7 +1281,12 @@ function renderRichLogView() {
   if (rich._lastSig === _logSig) return;
   rich._lastSig = _logSig;
   if (!filtered.length) {
-    rich.innerHTML = '<div class="log-empty">' + (logKind === 'audit' ? '暂无 Root Bridge 审计记录' : '暂无匹配的日志记录（需在设置开启「记录运行日志」）') + '</div>';
+    var emptyMsg = logKind === 'audit'
+      ? '暂无 Root Bridge 审计记录'
+      : (logFilterMode === 'warn'
+        ? '当前无异常告警，调度运行正常'
+        : '暂无匹配的日志记录（需在设置开启「记录运行日志」）');
+    rich.innerHTML = '<div class="log-empty">' + emptyMsg + '</div>';
     if (fab) fab.classList.remove('on');
     return;
   }
@@ -1287,6 +1296,7 @@ function renderRichLogView() {
     var div = document.createElement('div');
     var cls = 'log-line lv-ok';
     if (/\[CMD_DENY\]|\[CB_DENY\]|\[ORIGIN_DENY\]|ERROR/i.test(line)) cls = 'log-line lv-err';
+    else if (isYieldLine(line)) cls = 'log-line lv-ok';
     else if (/\[warn\]|\[WARN|\[guard\]/i.test(line)) cls = 'log-line lv-warn';
     div.className = cls;
     div.textContent = line;
@@ -1470,7 +1480,7 @@ function fillForm(opts) {
   window.__sgSyncScreenOffUI(cfgMap);
   swSet('swGame', cfgMap.GAME_BOOST !== '0');
   (function () {
-    var sfOn = cfgMap.GAME_SF_LOCK === '1';
+    var sfOn = cfgMap.GAME_SF_LOCK !== '0';
     var hz = parseInt(cfgMap.PERF_LOCK_HZ, 10) || 0;
     var valid = (hz === 60 || hz === 90 || hz === 120 || hz === 144 || hz === 165) ? String(hz) : '120';
     document.getElementById('selSfLock').value = sfOn ? valid : '0';

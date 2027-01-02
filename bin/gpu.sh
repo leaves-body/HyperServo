@@ -454,7 +454,7 @@ gpu_release() {
     else
       _cur=$(gpu_v2_cur_mhz 2>/dev/null) || _cur=''
       if [ -n "$_cur" ] && [ -n "$top" ] && [ "$_cur" -lt "$top" ] 2>/dev/null; then
-        warn_always "GPU 恢复让位: fix_target_opp_index 当前 ${_cur}MHz 非我方记录(${_gmine:-无})，保留原厂限制"
+        log_yield "原厂优先(正常): GPU 恢复时系统上限 ${_cur}MHz 非上次记录，保持原厂限制"
         _g_yield=1
       fi
     fi
@@ -491,7 +491,7 @@ gpu_release() {
     if [ "$_force_manual" = "2" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; } || { [ -n "$_gmine" ] && [ -z "$_curm" ] && _w_is_writeonly "$_f"; }; then
       _do=1
     elif [ -n "$_curm" ] && [ -n "$top" ] && [ "$_curm" -lt "$top" ] 2>/dev/null; then
-      warn_always "GPU 恢复让位: $_f 当前 ${_curm}MHz 非我方记录(${_gmine:-无})，保留原厂限制"
+      log_yield "原厂优先(正常): GPU 恢复时系统上限 ${_curm}MHz 非上次记录，保持原厂限制"
       _g_yield=1
     fi
     if [ "$_do" = "1" ]; then
@@ -529,7 +529,7 @@ gpu_release() {
     if [ "$_force_manual" = "2" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; }; then
       _do=1
     elif [ -n "$_curm" ] && [ -n "$top" ] && [ "$_curm" -lt "$top" ] 2>/dev/null; then
-      warn_always "GPU 恢复让位: GED 上限 ${_curm}MHz 非我方记录(${_gmine:-无})，保留原厂限制"
+      log_yield "原厂优先(正常): GPU GED 上限 ${_curm}MHz 非上次记录，保持原厂限制"
       _g_yield=1
     fi
     if [ "$_do" = "1" ]; then
@@ -555,7 +555,7 @@ gpu_release() {
     if [ "$_force_manual" = "2" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; }; then
       _do=1
     elif [ -n "$_curm" ] && [ -n "$top" ] && [ "$_curm" -lt "$top" ] 2>/dev/null; then
-      warn_always "GPU 恢复让位: KGSL 上限 ${_curm}MHz 非我方记录(${_gmine:-无})，保留原厂限制"
+      log_yield "原厂优先(正常): GPU KGSL 上限 ${_curm}MHz 非上次记录，保持原厂限制"
       _g_yield=1
     fi
     if [ "$_do" = "1" ]; then
@@ -582,7 +582,7 @@ gpu_release() {
     if [ "$_force_manual" = "2" ] || { [ -n "$_gmine" ] && [ "$_curm" = "$_gmine" ]; }; then
       _do=1
     elif [ -n "$_curm" ] && [ -n "$top" ] && [ "$_curm" -lt "$top" ] 2>/dev/null; then
-      warn_always "GPU 恢复让位: devfreq 上限 ${_curm}MHz 非我方记录(${_gmine:-无})，保留原厂限制"
+      log_yield "原厂优先(正常): GPU devfreq 上限 ${_curm}MHz 非上次记录，保持原厂限制"
       _g_yield=1
     fi
     if [ "$_do" = "1" ]; then
@@ -672,12 +672,12 @@ gpu_apply_max() {
   _gmine=$(mine_get "gpu.max" 2>/dev/null) || _gmine=''
   _gcur=$(gpu_read_cap_mhz 2>/dev/null) || _gcur=''
   if [ -n "$_gmine" ] && [ -n "$_gcur" ] && [ "$_gcur" != "$_gmine" ]; then
-    warn_always "GPU 让位: 当前上限 ${_gcur}MHz 与我方记录 ${_gmine}MHz 不一致，保留当前状态"
+    log_yield "原厂优先(正常): GPU 系统上限 ${_gcur}MHz 与上次记录 ${_gmine}MHz 不一致，保持原厂状态"
     return 0
   fi
   if [ -z "$_gmine" ] && [ -n "$_gcur" ]; then
     if [ "$_gcur" -lt "$pick" ]; then
-      warn_always "GPU 让位: 当前上限 ${_gcur}MHz 低于目标 ${pick}MHz 且非我方记录，保持原厂限制"
+      log_yield "原厂优先(正常): GPU 系统上限 ${_gcur}MHz 低于目标 ${pick}MHz，保持原厂限制"
       return 0
     fi
     if [ "$_gcur" -eq "$pick" ]; then

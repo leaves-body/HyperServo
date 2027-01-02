@@ -26,10 +26,10 @@ var DEV_DEFAULTS = {
 };
 var DEV_THERM_PRESETS = {
   default: { name:'系统默认(default)', tag:'系统默认', desc:'出厂平衡调校', tg:78, ht:85, hg:90, bs:45, ct:45, cg:50, sus:1, danger:false },
-  cool:    { name:'清爽酷凉(cool)',    tag:'清爽酷凉', desc:'提前控温、夏天不烫手', tg:72, ht:80, hg:84, bs:39, ct:43, cg:46, sus:1, danger:false },
-  pro:     { name:'深度定制(pro)',     tag:'深度定制', desc:'适度放宽、日常与游戏兼顾', tg:80, ht:87, hg:92, bs:42, ct:46, cg:51, sus:1, danger:false },
-  extreme: { name:'极致性能(extreme)', tag:'极致性能', desc:'推后软温控、优先保满帧', tg:85, ht:92, hg:96, bs:44, ct:48, cg:53, sus:1, danger:false },
-  danger:  { name:'丧心病狂(danger)',  tag:'丧心病狂', desc:'关闭模块主动温控，建议配背夹', tg:90, ht:95, hg:98, bs:46, ct:0, cg:54, sus:0, danger:true }
+  cool:    { name:'清爽酷凉(cool)',    tag:'清爽酷凉', desc:'提前控温、夏天不烫手', tg:72, ht:80, hg:84, bs:41, ct:43, cg:46, sus:1, danger:false },
+  pro:     { name:'深度定制(pro)',     tag:'深度定制', desc:'突破原厂保守限频、日常与游戏兼顾', tg:80, ht:87, hg:92, bs:46, ct:46, cg:51, sus:1, danger:false },
+  extreme: { name:'极致性能(extreme)', tag:'极致性能', desc:'推后温度墙并接管温控、优先保满帧', tg:85, ht:92, hg:96, bs:48, ct:48, cg:53, sus:1, danger:false },
+  danger:  { name:'丧心病狂(danger)',  tag:'丧心病狂', desc:'解除主动温控与稳帧限制，强烈建议配背夹', tg:90, ht:95, hg:98, bs:50, ct:0, cg:54, sus:0, danger:true }
 };
 var DEV_COMBO_PRESETS = {
   eco: {
@@ -38,7 +38,7 @@ var DEV_COMBO_PRESETS = {
     cfg: {
       DEV_MODE: '1', DEV_THERM_ENABLE: '1',
       THERMAL_GUARD_C: '72', HARD_THERMAL_C: '80', HARD_THERMAL_GAME_C: '84',
-      GAME_BATT_SUSTAIN_C: '39', CHG_THERMAL_C: '43', CHG_THERMAL_GAME_C: '46', GAME_SUSTAIN_ENABLE: '1',
+      GAME_BATT_SUSTAIN_C: '41', CHG_THERMAL_C: '43', CHG_THERMAL_GAME_C: '46', GAME_SUSTAIN_ENABLE: '1',
       DEV_CPU_ENABLE: '1',
       BAL_PCT_BIG: '50', BAL_PCT_MID: '58', BAL_PCT_LITTLE: '85',
       POW_PCT_BIG: '42', POW_PCT_MID: '48', POW_PCT_LITTLE: '80',
@@ -82,7 +82,7 @@ var DEV_COMBO_PRESETS = {
 };
 var DEV_PAGE_META = {
   home:   { title:'开发者模式',     badge:'DEV · HyperOS', cls:'',       dock:false },
-  therm:  { title:'温控配置',       badge:'原厂兜底',       cls:'ok',     dock:true  },
+  therm:  { title:'温控配置',       badge:'开发者接管',     cls:'accent', dock:true  },
   cpu:    { title:'CPU 多簇控频',   badge:'多簇自适应',     cls:'accent', dock:true  },
   chg:    { title:'充电与供电管理', badge:'温度与供电',     cls:'ok',     dock:true  },
   game:   { title:'游戏调度底层',   badge:'HyperOS',        cls:'',       dock:true  },
@@ -440,7 +440,7 @@ function devRefreshSummaries() {
   }
 
   var _chgCaps = window._sgCaps || null;
-  var _fcSup = !_chgCaps || _chgCaps.sconfig !== 0 || _chgCaps.ccl !== 0;
+  var _fcSup = !_chgCaps || _chgCaps.xm_power === 1 || _chgCaps.sconfig !== 0 || _chgCaps.ccl !== 0 || _chgCaps.chg_univ === 1;
   var fcOn = _fcSup && (swGet('devSwFastChg') === 1);
   document.getElementById('dv_fchg').textContent = devSt.fchg + '°C';
   var _mChgTag = document.getElementById('devMenuChgTag');

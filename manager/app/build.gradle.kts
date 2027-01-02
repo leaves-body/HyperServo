@@ -11,8 +11,8 @@ android {
         applicationId = "com.hyperservo.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 60
-        versionName = "3.0.2"
+        versionCode = 61
+        versionName = "3.0.3"
     }
 
     buildTypes {

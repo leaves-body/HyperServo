@@ -277,9 +277,9 @@ cap_pct() {
   # v2.1.6 严格归属判断（与 PPM 口径统一）：
   # 当前上限低于目标时，仅当 cur == _mine（确由本模块省电/低档设下）才允许抬升；
   # 否则（无记录或原厂已改写为其他低频）严格让位返回 2。
-  if [ "$cur" -gt 0 ] && [ "$cur" -lt "$target" ]; then
+  if [ "${_DEV_THERM_OVR:-0}" != "1" ] && [ "$cur" -gt 0 ] && [ "$cur" -lt "$target" ]; then
     if [ -z "$_mine" ] || [ "$cur" != "$_mine" ]; then
-      warn_always "CPU 让位: ${p##*/} 当前 $((cur / 1000))MHz 非我方记录(${_mine:-无})且低于目标 $((target / 1000))MHz，保持原厂限制"
+      log_yield "原厂优先(正常): ${p##*/} 系统当前上限 $((cur / 1000))MHz 低于模块目标 $((target / 1000))MHz，保持原厂限制"
       return 2
     fi
   fi
@@ -301,7 +301,7 @@ cap_pct() {
     return 2
   fi
   # v2.4.5：节点不可写/受原厂温控或 SELinux 保护时按让位处理，绝不卡死切档导致锁死在性能档
-  warn_always "CPU 让位: ${p##*/} 节点不可写/受系统保护，保持当前上限 $((cur / 1000))MHz"
+  warn_always "CPU 节点不可写/受系统保护(${p##*/}): 当前上限 $((cur / 1000))MHz，请排查是否与其他调度或温控模块冲突"
   return 2
 }
 
@@ -326,9 +326,11 @@ release_cap() {
   IFS= read -r _rhw < "$_p/cpuinfo_max_freq" 2>/dev/null || _rhw=''
   _rhw=${_rhw%%${_CR}*}
   _rmine=$(mine_get "$_rkey" 2>/dev/null) || _rmine=''
-  if [ -n "$_rmine" ]; then
+  if [ "${_DEV_THERM_OVR:-0}" = "1" ]; then
+    :
+  elif [ -n "$_rmine" ]; then
     if [ -z "$_rcur" ] || [ "$_rcur" != "$_rmine" ]; then
-      warn_always "放宽让位: ${_p##*/} 当前(${_rcur:-不可读})与我方记录($_rmine)不一致，原厂限制优先"
+      log_yield "原厂优先(正常): ${_p##*/} 放宽时系统上限(${_rcur:-不可读})与上次记录($_rmine)不一致，保持原厂限制"
       mine_del "$_rkey"; mine_del "floor.${_p##*/}"
       return 0
     fi
@@ -343,7 +345,11 @@ release_cap() {
   fi
   # v2.2.6：释放目标写回首次写入前原值，而不是硬件满血。
   # 用 hwmax 会越过原厂/系统当时的上限；只有原值快照缺失/非法时才回退 hwmax。
-  _rtgt=$(node_orig "$_p/scaling_max_freq" 2>/dev/null) || _rtgt=''
+  if [ "${_DEV_THERM_OVR:-0}" = "1" ] && [ -n "$_rhw" ]; then
+    _rtgt=$_rhw
+  else
+    _rtgt=$(node_orig "$_p/scaling_max_freq" 2>/dev/null) || _rtgt=''
+  fi
   case "$_rtgt" in
     ''|*[!0-9]*)
       _rtgt=$_rhw
@@ -396,6 +402,8 @@ uncap_freq() { release_cap "$1"; }
 # ultra 状态整趟只判一次（cfg_get 子 shell 不在每簇重复跑）
 _ULTRA_PS=0
 powersave_ultra_active && _ULTRA_PS=1
+_DEV_THERM_OVR=0
+is_on "$(cfg_get DEV_MODE 0)" && is_on "$(cfg_get DEV_THERM_ENABLE 0)" && _DEV_THERM_OVR=1
 # A720 floor 豁免谓词：deep_sleep / powersave_ultra 全路径豁免（apply_pol 内
 # floor 与下方独立硬下限块共用同一口径，防第二路径把深睡 eff 抬回 1.4GHz）
 _floor_exempt() {
@@ -726,7 +734,7 @@ elif [ "$FLOOR" -gt 0 ] && [ -d "$EFF" ]; then
         fi
       else
         _floor_status="yield|oem_$((mx / 1000))MHz"
-        warn_always "A720 地板让位: ${EFF##*/} 当前 $((mx / 1000))MHz 低于地板 $((_floor_khz / 1000))MHz，原厂限制优先"
+        log_yield "原厂优先(正常): ${EFF##*/} 当前上限 $((mx / 1000))MHz 低于地板 $((_floor_khz / 1000))MHz，保持原厂限制"
       fi
     else
       _floor_status="unsupported|unreadable"
@@ -777,7 +785,7 @@ case "$P" in
   #   觉得前台"不需要性能"，弹字/补全都拿不到足够算力。28 保证输入秒响应。
   # v2.0.14 修复：GKI 6.1 cpu.uclamp.max 为 0-100 百分比标度或 max，旧版写 500 会 EINVAL 失败，
   # 导致性能档 background/system-background 残留省电档 80 限流。
-  game_sustain) TMIN=48; BMAX=60;  BOOST=5;  LAT=1; SBMAX=80 ;;
+  game_sustain) TMIN=15; BMAX=60;  BOOST=0;  LAT=1; SBMAX=80 ;;
   balanced)     TMIN=28; BMAX=50;  BOOST=0;  LAT=1; SBMAX=75 ;;
   deep_sleep)   TMIN=0;  BMAX=10;  BOOST=0;  LAT=0; SBMAX=20 ;;
   powersave)
@@ -787,7 +795,7 @@ case "$P" in
       TMIN=10; BMAX=30; BOOST=0; LAT=1; SBMAX=50
     fi
     ;;
-  performance)  TMIN=64; BMAX=max; BOOST=15; LAT=1; SBMAX=max ;;
+  performance)  TMIN=25; BMAX=max; BOOST=5;  LAT=1; SBMAX=max ;;
 esac
 
 for base in /dev/cpuctl /dev/cpuctl_ksu; do

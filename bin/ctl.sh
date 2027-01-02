@@ -402,7 +402,7 @@ apply_refresh() {
 
   # 性能/稳帧档（或全局围栏持有期）不由省电降刷逻辑拆锁/还四键；
   # 让位时不写 refresh.stamp（旧代码写未赋值变量，污染 stamp 致每轮重走探活）。
-  if [ "$p" != "powersave" ] && [ "$_rf_fence_held" = "1" ]; then
+  if [ "$_rf_fence_held" = "1" ]; then
     return 0
   fi
 
@@ -495,8 +495,8 @@ sf_find_mode_idx() {
       }
       if (idx == "") next
 
-      if (match($0, /(vsyncRate|fps)=[0-9]+(\.[0-9]+)?/)) {
-        s = substr($0, RSTART, RLENGTH); sub(/^(vsyncRate|fps)=/, "", s)
+      if (match($0, /(vsyncRate|fps|refreshRate)=[0-9]+(\.[0-9]+)?/)) {
+        s = substr($0, RSTART, RLENGTH); sub(/^(vsyncRate|fps|refreshRate)=/, "", s)
         f = int(s + 0.5)
       } else if (match($0, /[0-9]+(\.[0-9]+)?[[:space:]]*(fps|Hz)/)) {
         s = substr($0, RSTART, RLENGTH); sub(/[[:space:]]*(fps|Hz)/, "", s)
@@ -730,6 +730,34 @@ hyperos_link_restore() {
   return 1
 }
 
+detect_disp_max_hz() {
+  _dmh_cache="$RUNDIR/disp_hz.cache"
+  if [ -r "$_dmh_cache" ]; then
+    IFS= read -r _dmh_v < "$_dmh_cache" 2>/dev/null || _dmh_v=''
+    case "$_dmh_v" in ''|*[!0-9]*) _dmh_v='' ;; esac
+    if [ -n "$_dmh_v" ] && [ "$_dmh_v" -ge 60 ] && [ "$_dmh_v" -le 240 ]; then
+      printf '%s' "$_dmh_v"
+      return 0
+    fi
+  fi
+  _dmh_v=$(
+    {
+      dumpsys display 2>/dev/null | grep -oE '(vsyncRate|fps|refreshRate|peakRefreshRate)=[0-9]+(\.[0-9]+)?' | sed 's/.*=//'
+      dumpsys SurfaceFlinger 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)?[[:space:]]*(fps|Hz)' | sed 's/[[:space:]]*\(fps\|Hz\)//'
+    } | awk '{v=int($1+0.5); if(v>=60 && v<=240 && v>m) m=v} END{if(m>0) print m}'
+  )
+  case "$_dmh_v" in
+    ''|*[!0-9]*)
+      return 1
+      ;;
+    *)
+      printf '%s\n' "$_dmh_v" > "$_dmh_cache" 2>/dev/null || true
+      printf '%s' "$_dmh_v"
+      return 0
+      ;;
+  esac
+}
+
 perf_fence() {
   # $1=full / refresh；$2=可选目标刷新率（0=强制不锁，60..165=指定锁帧，空/auto=继承全局配置）
   # 返回非零 = 围栏写入/回读/SF 锁任一未确认，调用方据此报部分失败；
@@ -773,8 +801,8 @@ perf_fence() {
       [ "$_pf_hz" -ge 60 ] && [ "$_pf_hz" -le 165 ] && _pf_use_sf=1
       ;;
     *)
-      if is_on "$(cfg_get GAME_SF_LOCK 0)"; then
-        _pf_hz=$(num "$(cfg_get PERF_LOCK_HZ 0)")
+      if is_on "$(cfg_get GAME_SF_LOCK 1)"; then
+        _pf_hz=$(num "$(cfg_get PERF_LOCK_HZ 120)")
         [ "$_pf_hz" -ge 60 ] && [ "$_pf_hz" -le 165 ] && _pf_use_sf=1
       fi
       ;;
@@ -783,6 +811,12 @@ perf_fence() {
   if [ "$_pf_use_sf" != "1" ] || [ "$_pf_hz" -lt 60 ] || [ "$_pf_hz" -gt 165 ]; then
     perf_unfence fence_only
     return $?
+  fi
+  # 按屏幕硬件上限自动钳制目标刷新率（如 90Hz 屏默认锁 120Hz 时自动钳制为 90Hz，避免反复找不到模式报错）
+  _pf_max_hz=$(detect_disp_max_hz 2>/dev/null || true)
+  case "$_pf_max_hz" in ''|*[!0-9]*) _pf_max_hz=0 ;; esac
+  if [ "$_pf_max_hz" -ge 60 ] && [ "$_pf_hz" -gt "$_pf_max_hz" ]; then
+    _pf_hz=$_pf_max_hz
   fi
   _boot_id_cached
   _pf_bid=$_BOOT_ID_VAL
@@ -909,7 +943,7 @@ perf_fence() {
   if [ "$_pf_locked_hz" != "$_pf_hz" ]; then
     _pf_idx=$(sf_find_mode_idx "$_pf_hz")
     case "$_pf_idx" in ''|*[!0-9]*) _pf_idx='' ;; esac
-    if [ -n "$_pf_idx" ] && [ "$_pf_idx" -lt 16 ]; then
+    if [ -n "$_pf_idx" ] && [ "$_pf_idx" -lt 64 ]; then
       if service call SurfaceFlinger 1035 i32 "$_pf_idx" >/dev/null 2>&1; then
         if printf '%s:%s:%s' "$_pf_idx" "$_pf_hz" "$_pf_bid" > "$RUNDIR/sf.locked" 2>/dev/null; then
           log set "SurfaceFlinger 模式锁 -> idx $_pf_idx (${_pf_hz}Hz)"
@@ -976,10 +1010,19 @@ apply_game_120() {
     perf_fence "" "$_ag_hz" || _ag_fail=1
     apply_profile_link "$p" || _ag_fail=1
   else
-    # P2: 非游戏档位若分应用规则显式指定了刷新率（60-165Hz，如抖音 powersave:60），直接按该 Hz 锁刷；否则释放围栏
+    # P2: 非游戏档位：分应用规则（0=强制不锁 / 60-165Hz=指定锁刷）始终优先；
+    # 无分应用覆盖时，若 REFRESH_LOCK_SCOPE=global 且开启刷新率锁（非深睡），则全局维持目标刷新率锁
     case "$_ag_hz" in
-      ''|0|*[!0-9]*)
+      0)
         perf_unfence || _ag_fail=1
+        joyose_restore || _ag_fail=1
+        ;;
+      ''|*[!0-9]*)
+        if [ "$p" != "deep_sleep" ] && is_on "$(cfg_get GAME_SF_LOCK 1)" && [ "$(cfg_get REFRESH_LOCK_SCOPE game)" = "global" ]; then
+          perf_fence "" "" || _ag_fail=1
+        else
+          perf_unfence || _ag_fail=1
+        fi
         joyose_restore || _ag_fail=1
         ;;
       *)
@@ -1677,7 +1720,7 @@ do_telemetry() {
   fi
   printf '{'
   _mv=$(sed -n 's/^version=v\{0,1\}//p' "$HYPERSERVO_ROOT/module.prop" 2>/dev/null | head -n 1)
-  [ -z "$_mv" ] && _mv=3.0.2
+  [ -z "$_mv" ] && _mv=3.0.3
   printf '"version":"%s",' "$(json_esc "$_mv")"
   printf '"api_version":%s,' "${HYPERSERVO_API_VERSION:-2}"
   _dev_name=$(read_device_field DEVICE_NAME)
@@ -1904,6 +1947,11 @@ do_telemetry() {
   _cap_k70u=0; is_k70u && _cap_k70u=1
   _cap_sconfig=0; _cap_node_ok /sys/class/thermal/thermal_message/sconfig && _cap_sconfig=1
   _cap_ccl=0; _cap_node_ok /sys/class/power_supply/battery/charge_control_limit && _cap_ccl=1
+  _cap_xm_power=0; _cap_node_ok /sys/class/xm_power/charger/charger_thermal/wired_thermal_remove && _cap_xm_power=1
+  _cap_chg_univ=0
+  for _cu in /sys/class/power_supply/battery/constant_charge_current /sys/class/power_supply/battery/night_charging /sys/class/qcom-battery/night_charging; do
+    _cap_node_ok "$_cu" && { _cap_chg_univ=1; break; }
+  done
   _cap_cpuset=0; _cap_node_ok /dev/cpuset/system-background/cpus && _cap_cpuset=1
   _cap_uprate=0
   for _ur in /sys/devices/system/cpu/cpufreq/policy*/*/up_rate_limit_us; do
@@ -1932,20 +1980,11 @@ do_telemetry() {
     _cap_node_ok "$_qc" || continue
     [ -r "${_qc%/*}/max_cpus" ] && { _cap_qcom_corectl=1; break; }
   done
-  _disp_max_hz=120
-  _disp_cache="$RUNDIR/disp_hz.cache"
-  if [ -r "$_disp_cache" ]; then
-    IFS= read -r _disp_max_hz < "$_disp_cache" 2>/dev/null || _disp_max_hz=120
-  else
-    _dmh=$(dumpsys display 2>/dev/null | grep -oE '(vsyncRate|fps)=[0-9]+(\.[0-9]+)?' | sed 's/.*=//; s/\..*//' | awk '$1>=60 && $1<=240 {if($1>m) m=$1} END{if(m>0) print m}')
-    case "$_dmh" in ''|*[!0-9]*) _dmh=120 ;; esac
-    _disp_max_hz=$_dmh
-    printf '%s\n' "$_disp_max_hz" > "$_disp_cache" 2>/dev/null || true
-  fi
+  _disp_max_hz=$(detect_disp_max_hz 2>/dev/null || true)
   case "$_disp_max_hz" in ''|*[!0-9]*) _disp_max_hz=120 ;; esac
   printf '"soc_name":"%s","gpu_name":"%s","disp_max_hz":%s,' "$(json_esc "$_soc_name")" "$(json_esc "$_gpu_name")" "$_disp_max_hz"
-  printf '"caps":{"mtk":%s,"ppm":%s,"ddr":%s,"gpu_ctrl":%s,"kgsl":%s,"joyose":%s,"bypass":%s,"sconfig":%s,"ccl":%s,"k70u":%s,"cpuset":%s,"uprate":%s,"miui":%s,"ktrace":%s,"zram":%s,"qcom_gpu":%s,"qcom_bus":%s,"qcom_corectl":%s},' \
-    "$_cap_mtk" "$_cap_ppm" "$_cap_ddr" "$_cap_gpu" "$_cap_kgsl" "$_cap_joyose" "$_cap_bypass" "$_cap_sconfig" "$_cap_ccl" "$_cap_k70u" "$_cap_cpuset" "$_cap_uprate" "$_cap_miui" "$_cap_ktrace" "$_cap_zram" "$_cap_qcom_gpu" "$_cap_qcom_bus" "$_cap_qcom_corectl"
+  printf '"caps":{"mtk":%s,"ppm":%s,"ddr":%s,"gpu_ctrl":%s,"kgsl":%s,"joyose":%s,"bypass":%s,"sconfig":%s,"ccl":%s,"xm_power":%s,"chg_univ":%s,"k70u":%s,"cpuset":%s,"uprate":%s,"miui":%s,"ktrace":%s,"zram":%s,"qcom_gpu":%s,"qcom_bus":%s,"qcom_corectl":%s},' \
+    "$_cap_mtk" "$_cap_ppm" "$_cap_ddr" "$_cap_gpu" "$_cap_kgsl" "$_cap_joyose" "$_cap_bypass" "$_cap_sconfig" "$_cap_ccl" "$_cap_xm_power" "$_cap_chg_univ" "$_cap_k70u" "$_cap_cpuset" "$_cap_uprate" "$_cap_miui" "$_cap_ktrace" "$_cap_zram" "$_cap_qcom_gpu" "$_cap_qcom_bus" "$_cap_qcom_corectl"
   printf '"clusters":%s' "$clusters_json"
   printf '}\n'
 }
@@ -1969,7 +2008,7 @@ do_status() {
   esac
   printf '==========================================\n'
   _mv=$(sed -n 's/^version=v\{0,1\}//p' "$HYPERSERVO_ROOT/module.prop" 2>/dev/null | head -n 1)
-  [ -z "$_mv" ] && _mv=3.0.2
+  [ -z "$_mv" ] && _mv=3.0.3
   printf ' HyperServo  v%s\n' "$_mv"
   printf '==========================================\n'
   printf ' 机型      : %s\n' "$dev"
@@ -2113,8 +2152,8 @@ do_doctor() {
   else
     printf 'cpuset sysbg: 配置=%s  实际=%s  [WARN 不一致]\n' "$_exp_cs" "$_act_cs"
   fi
-  _exp_sf=$(cfg_get GAME_SF_LOCK 0)
-  _exp_hz=$(cfg_get PERF_LOCK_HZ 0)
+  _exp_sf=$(cfg_get GAME_SF_LOCK 1)
+  _exp_hz=$(cfg_get PERF_LOCK_HZ 120)
   _sf_stamp=$( _fence_held_fresh && printf '已激活' || printf '未锁定' )
   printf 'SF 刷率围栏: 配置=%s(%sHz)  围栏状态=%s\n' "$_exp_sf" "$_exp_hz" "$_sf_stamp"
   _exp_gpu=$(cfg_get GPU_CTRL 1)
@@ -2738,7 +2777,7 @@ EOF_PS_DL
     ;;
 
   *)
-    printf 'HyperServo v3.0.2\n'
+    printf 'HyperServo v3.0.3\n'
     printf '用法: ctl.sh <command>\n'
     printf '  status              查看完整状态\n'
     printf '  telemetry           输出 JSON 实时遥测\n'

@@ -4,7 +4,7 @@
 RUNDIR=/data/adb/hyperservo
 
 ui_print "------------------------------------------"
-ui_print " HyperServo  v3.0.2"
+ui_print " HyperServo  v3.0.3"
 ui_print " 适配: Xiaomi / Redmi / POCO (HyperOS / MIUI)"
 ui_print " 本版: 全新模块id/新App包名，智能调度+场景感知+息屏深睡"
 ui_print "------------------------------------------"
@@ -238,30 +238,33 @@ if [ -f "$RUNDIR/settings.bak" ] && [ -f "$MODPATH/bin/common.sh" ]; then
     _rf_fixed=1
   fi
 fi
-grep -q '^FENCE_BATT_MAX_C=' "$RUNDIR/config.cfg" 2>/dev/null || printf 'FENCE_BATT_MAX_C=42\n' >> "$RUNDIR/config.cfg"
-# v2.0.15 新配置项迁移（旧 config.cfg 没有则补上默认值）
-# 方案一迁移：默认改为跟随游戏（不全局硬锁 120Hz），可在客户端全局或按应用指定 60/90/120/144/165Hz
-if [ ! -f "$RUNDIR/.sf_optin_migrated" ]; then
-  if grep -q '^GAME_SF_LOCK=1$' "$RUNDIR/config.cfg" 2>/dev/null; then
-    if awk '!/^GAME_SF_LOCK=/' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null \
-      && printf 'GAME_SF_LOCK=0\n' >> "$RUNDIR/config.cfg.tmp"; then
-      if mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg" 2>/dev/null; then _cfg_mv_ok=1; else _cfg_mv_ok=0; rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null; ui_print " 警告: 配置迁移写入失败，已保留原配置"; fi
+grep -q '^FENCE_BATT_MAX_C=' "$RUNDIR/config.cfg" 2>/dev/null || printf 'FENCE_BATT_MAX_C=45\n' >> "$RUNDIR/config.cfg"
+# v3.0.3 一次性迁移：将旧版默认 0/0（关闭围栏）恢复为默认游戏锁 120Hz，并将旧默认 FENCE_BATT_MAX_C=42 对齐至 45°C
+if [ ! -f "$RUNDIR/.sf_default120_migrated" ]; then
+  if grep -q '^GAME_SF_LOCK=0$' "$RUNDIR/config.cfg" 2>/dev/null && grep -q '^PERF_LOCK_HZ=0$' "$RUNDIR/config.cfg" 2>/dev/null; then
+    if awk '!/^(GAME_SF_LOCK|PERF_LOCK_HZ)=/' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null \
+      && printf 'GAME_SF_LOCK=1\nPERF_LOCK_HZ=120\n' >> "$RUNDIR/config.cfg.tmp"; then
+      if mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg" 2>/dev/null; then
+        ui_print " 游戏刷新率围栏已恢复默认锁定 120Hz（可在 App 随时切换或关闭）"
+      else
+        rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null
+        ui_print " 警告: 刷新率围栏迁移写入失败，已保留原配置"
+      fi
     else
       rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null
     fi
-    if grep -q '^PERF_LOCK_HZ=120$' "$RUNDIR/config.cfg" 2>/dev/null; then
-      if awk '!/^PERF_LOCK_HZ=/' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null \
-        && printf 'PERF_LOCK_HZ=0\n' >> "$RUNDIR/config.cfg.tmp"; then
-        if mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg" 2>/dev/null; then _cfg_mv_ok=1; else _cfg_mv_ok=0; rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null; ui_print " 警告: 配置迁移写入失败，已保留原配置"; fi
-      else
-        rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null
-      fi
-    fi
-    [ "$_cfg_mv_ok" = "1" ] && ui_print " 游戏显示硬锁已迁为默认跟随游戏（可全局或分应用自选 60/90/120/144/165Hz）"
   fi
-  touch "$RUNDIR/.sf_optin_migrated" 2>/dev/null
+  if grep -q '^FENCE_BATT_MAX_C=42$' "$RUNDIR/config.cfg" 2>/dev/null; then
+    if awk '!/^FENCE_BATT_MAX_C=/' "$RUNDIR/config.cfg" > "$RUNDIR/config.cfg.tmp" 2>/dev/null \
+      && printf 'FENCE_BATT_MAX_C=45\n' >> "$RUNDIR/config.cfg.tmp"; then
+      mv -f "$RUNDIR/config.cfg.tmp" "$RUNDIR/config.cfg" 2>/dev/null || rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null
+    else
+      rm -f "$RUNDIR/config.cfg.tmp" 2>/dev/null
+    fi
+  fi
+  touch "$RUNDIR/.sf_default120_migrated" 2>/dev/null
 fi
-for _kv in "GAME_SF_LOCK=0" "CHG_THERMAL_GAME_C=50" "BYPASS_CHARGE=0" "CHARGE_LIMIT_PCT=0" "SPEED_MODE_LINK=0" "SMART_FPS_OFF=1" "DDR_FLOOR_BOOST=0" "QCOM_GPU_TUNE=1" "QCOM_BUS_BOOST=0" "QCOM_CORE_CTL=0" "KERNEL_TRACE_OFF=0"; do
+for _kv in "GAME_SF_LOCK=1" "PERF_LOCK_HZ=120" "CHG_THERMAL_GAME_C=50" "BYPASS_CHARGE=0" "CHARGE_LIMIT_PCT=0" "SPEED_MODE_LINK=0" "SMART_FPS_OFF=1" "DDR_FLOOR_BOOST=0" "QCOM_GPU_TUNE=1" "QCOM_BUS_BOOST=0" "QCOM_CORE_CTL=0" "KERNEL_TRACE_OFF=0"; do
   _kk=${_kv%%=*}
   grep -q "^${_kk}=" "$RUNDIR/config.cfg" 2>/dev/null || printf '%s\n' "$_kv" >> "$RUNDIR/config.cfg"
 done
